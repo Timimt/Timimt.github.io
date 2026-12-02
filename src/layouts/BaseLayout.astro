@@ -1,7 +1,10 @@
 ---
 import { site } from "../data/site";
 import ThemeToggle from "../components/ThemeToggle.astro";
+import InkThemeToggle from "../components/InkThemeToggle.astro";
+import InkTransition from "../components/InkTransition.astro";
 import "../styles/global.css";
+import "../styles/ink-theme.css";
 
 interface Props {
   title: string;
@@ -23,7 +26,7 @@ const navItems = [
 ---
 
 <!doctype html>
-<html lang="zh-Hant">
+<html lang="zh-Hant" data-visual-theme="paper">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -45,11 +48,18 @@ const navItems = [
     <meta property="og:image" content={new URL("/brand-icon-v2.png", site.url)} />
     <script is:inline>
       (() => {
-        const saved = localStorage.getItem("timimt-theme");
-        const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-        document.documentElement.dataset.theme = saved === "light" || saved === "dark"
-          ? saved
-          : prefersDark ? "dark" : "light";
+        try {
+          const saved = localStorage.getItem("timimt-theme");
+          const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+          document.documentElement.dataset.theme = saved === "light" || saved === "dark"
+            ? saved
+            : prefersDark ? "dark" : "light";
+          document.documentElement.dataset.visualTheme =
+            localStorage.getItem("timimt-visual-theme") === "ink" ? "ink" : "paper";
+        } catch {
+          document.documentElement.dataset.theme = "light";
+          document.documentElement.dataset.visualTheme = "paper";
+        }
       })();
     </script>
   </head>
@@ -70,6 +80,7 @@ const navItems = [
           ))}
         </nav>
         <div class="header-actions">
+          <InkThemeToggle />
           <ThemeToggle />
           <details class="mobile-menu">
             <summary class="icon-button" aria-label="開啟選單">
@@ -104,6 +115,8 @@ const navItems = [
         </nav>
       </div>
     </footer>
+
+    <InkTransition />
 
     <script is:inline>
       const toggle = document.querySelector("[data-theme-toggle]");

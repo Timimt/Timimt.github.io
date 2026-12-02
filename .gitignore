@@ -1,6 +1,8 @@
 node_modules/
 dist/
 .astro/
+.cache/
+outputs/
 .env
 .env.*
 !.env.example
