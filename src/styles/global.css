@@ -486,6 +486,10 @@ button {
   align-items: start;
 }
 
+.split-layout > * {
+  min-width: 0;
+}
+
 .prose {
   max-width: var(--article-width);
 }
