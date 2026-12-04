@@ -921,13 +921,11 @@
     _birdPath(index) {
       const W = this.width, H = this.height;
       const paths = [
-        [{ x: -0.07 * W, y: 0.35 * H }, { x: 0.12 * W, y: 0.18 * H }, { x: 0.43 * W, y: 0.29 * H }, { x: 1.08 * W, y: 0.16 * H }],
-        [{ x: -0.05 * W, y: 0.24 * H }, { x: 0.20 * W, y: 0.08 * H }, { x: 0.55 * W, y: 0.19 * H }, { x: 1.10 * W, y: 0.10 * H }],
-        [{ x: -0.09 * W, y: 0.43 * H }, { x: 0.18 * W, y: 0.30 * H }, { x: 0.52 * W, y: 0.38 * H }, { x: 1.07 * W, y: 0.25 * H }],
-        [{ x: -0.06 * W, y: 0.18 * H }, { x: 0.23 * W, y: 0.04 * H }, { x: 0.61 * W, y: 0.14 * H }, { x: 1.09 * W, y: 0.06 * H }],
-        [{ x: -0.08 * W, y: 0.30 * H }, { x: 0.14 * W, y: 0.20 * H }, { x: 0.48 * W, y: 0.27 * H }, { x: 1.08 * W, y: 0.19 * H }],
-        [{ x: -0.1 * W, y: 0.47 * H }, { x: 0.16 * W, y: 0.32 * H }, { x: 0.53 * W, y: 0.41 * H }, { x: 1.1 * W, y: 0.28 * H }],
-        [{ x: -0.04 * W, y: 0.14 * H }, { x: 0.29 * W, y: 0.015 * H }, { x: 0.67 * W, y: 0.1 * H }, { x: 1.1 * W, y: 0.04 * H }]
+        [{ x: -0.04 * W, y: 0.3 * H }, { x: 0.18 * W, y: 0.22 * H }, { x: 0.55 * W, y: 0.28 * H }, { x: 1.05 * W, y: 0.2 * H }],
+        [{ x: -0.03 * W, y: 0.25 * H }, { x: 0.2 * W, y: 0.18 * H }, { x: 0.52 * W, y: 0.22 * H }, { x: 1.06 * W, y: 0.15 * H }],
+        [{ x: -0.05 * W, y: 0.34 * H }, { x: 0.16 * W, y: 0.27 * H }, { x: 0.58 * W, y: 0.31 * H }, { x: 1.07 * W, y: 0.24 * H }],
+        [{ x: -0.02 * W, y: 0.21 * H }, { x: 0.24 * W, y: 0.16 * H }, { x: 0.6 * W, y: 0.18 * H }, { x: 1.08 * W, y: 0.12 * H }],
+        [{ x: -0.04 * W, y: 0.39 * H }, { x: 0.2 * W, y: 0.32 * H }, { x: 0.55 * W, y: 0.36 * H }, { x: 1.05 * W, y: 0.29 * H }]
       ];
       return paths[index];
     }
@@ -936,13 +934,11 @@
       if (timeSec < 3.85) return;
       const ctx = this.ctx;
       const birds = [
-        { start: 3.9, duration: 4.35, size: 28, phase: 0.1, alpha: 0.94 },
-        { start: 4.02, duration: 4.2, size: 23, phase: 1.3, alpha: 0.88 },
-        { start: 4.14, duration: 4.05, size: 19, phase: 2.4, alpha: 0.82 },
-        { start: 4.27, duration: 3.95, size: 17, phase: 0.8, alpha: 0.76 },
-        { start: 4.4, duration: 3.85, size: 15, phase: 2.0, alpha: 0.7 },
-        { start: 4.53, duration: 3.75, size: 13, phase: 3.1, alpha: 0.64 },
-        { start: 4.66, duration: 3.65, size: 11, phase: 4.0, alpha: 0.58 }
+        { start: 3.9, duration: 4.55, size: 31, phase: 0.1, alpha: 0.94 },
+        { start: 4.04, duration: 4.4, size: 25, phase: 1.3, alpha: 0.88 },
+        { start: 4.18, duration: 4.25, size: 21, phase: 2.4, alpha: 0.82 },
+        { start: 4.32, duration: 4.1, size: 18, phase: 0.8, alpha: 0.76 },
+        { start: 4.46, duration: 3.95, size: 16, phase: 2.0, alpha: 0.7 }
       ];
       birds.forEach((b, i) => {
         const p = this._birdPath(i);
@@ -965,51 +961,45 @@
         ctx.strokeStyle = '#292C27';
         ctx.lineJoin = 'round';
 
-        const wingSpread = 7.5 + wingLift * 6.5;
+        const wingSpread = 8.5 + wingLift * 6;
 
-        // A calligraphic V silhouette reads as a distant bird at small sizes.
-        ctx.globalAlpha *= 0.62;
+        // Filled crescent wings and a compact body read as distant water birds.
         ctx.beginPath();
-        ctx.moveTo(2.4, 0.2);
+        ctx.moveTo(2.8, 0.1);
         ctx.bezierCurveTo(
-          -2.2, -1.2,
-          -8.2, -wingSpread * 0.55,
-          -14.5, -wingSpread
+          -1.5, -2.2,
+          -7.2, -wingSpread * 0.63,
+          -13.8, -wingSpread
         );
         ctx.bezierCurveTo(
-          -10.4, -wingSpread * 0.42,
-          -5.1, -0.4,
-          2.4, 0.2
+          -9.7, -wingSpread * 0.35,
+          -4.2, 0.1,
+          2.8, 0.1
         );
         ctx.fill();
 
         ctx.beginPath();
-        ctx.moveTo(2.2, 0.8);
+        ctx.moveTo(2.7, 0.9);
         ctx.bezierCurveTo(
-          -2.8, 1.9,
-          -8.8, 4.4 + wingSpread * 0.25,
-          -14.8, 5.1 + wingSpread * 0.48
+          -1.8, 2.7,
+          -7.4, 5.2 + wingSpread * 0.22,
+          -13.6, 5.8 + wingSpread * 0.44
         );
         ctx.bezierCurveTo(
-          -9.7, 4.1 + wingSpread * 0.18,
-          -4.3, 1.7,
-          2.2, 0.8
+          -9.1, 4.4 + wingSpread * 0.12,
+          -4.1, 1.8,
+          2.7, 0.9
         );
         ctx.fill();
 
-        // Tiny body and long trailing feet keep the silhouette bird-like.
+        // Compact body and head; no trailing lines that can look like insects.
         ctx.beginPath();
-        ctx.moveTo(-4.2, 0.3);
-        ctx.quadraticCurveTo(0.5, -1.2, 5.8, 0);
-        ctx.quadraticCurveTo(2.2, 1.5, -4.2, 0.3);
+        ctx.ellipse(-0.7, 0.55, 5.3, 1.65, -0.03, 0, Math.PI * 2);
         ctx.closePath();
         ctx.fill();
         ctx.beginPath();
-        ctx.moveTo(-4.2, 0.7);
-        ctx.quadraticCurveTo(-8.8, 2.1, -12.3, 4.7);
-        ctx.moveTo(-4.1, 1.1);
-        ctx.quadraticCurveTo(-8.3, 3.2, -11.6, 6.1);
-        ctx.stroke();
+        ctx.ellipse(4.8, -0.15, 1.45, 1.15, 0, 0, Math.PI * 2);
+        ctx.fill();
         ctx.restore();
       });
     }
