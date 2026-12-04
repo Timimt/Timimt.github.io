@@ -967,26 +967,18 @@
         // Near wing: a curved tapered silhouette, pivoting at the shoulder.
         this._drawWing(ctx, wingLift, 1.0);
 
-        // Compact body, head and pointed beak; silhouette remains readable at small size.
+        // Compact body, head and pointed beak; the wings carry the silhouette.
         ctx.beginPath();
-        ctx.moveTo(-8.0, 0.5);
-        ctx.quadraticCurveTo(-2.5, -2.0, 3.5, -0.2);
-        ctx.quadraticCurveTo(5.0, 0.1, 7.3, -1.0);
-        ctx.lineTo(10.0, -0.25);
-        ctx.lineTo(7.1, 0.65);
-        ctx.quadraticCurveTo(1.0, 2.1, -5.8, 1.3);
+        ctx.moveTo(-5.2, 0.6);
+        ctx.quadraticCurveTo(-2.2, -1.4, 2.8, -0.2);
+        ctx.quadraticCurveTo(4.6, 0.05, 6.6, -0.9);
+        ctx.lineTo(8.4, -0.25);
+        ctx.lineTo(6.4, 0.55);
+        ctx.quadraticCurveTo(1.0, 1.65, -4.1, 1.1);
         ctx.closePath();
         ctx.fill();
         ctx.beginPath();
-        ctx.ellipse(5.4, -1.1, 1.45, 1.35, 0, 0, Math.PI * 2);
-        ctx.fill();
-        // Tail feathers.
-        ctx.beginPath();
-        ctx.moveTo(-6.0, 0.4);
-        ctx.lineTo(-10.2, -2.0);
-        ctx.lineTo(-8.4, 0.8);
-        ctx.lineTo(-10.0, 2.0);
-        ctx.closePath();
+        ctx.ellipse(4.5, -0.85, 1.2, 1.1, 0, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       });
@@ -994,24 +986,24 @@
 
     _drawWing(ctx, lift, factor) {
       ctx.save();
-      // Rotate around the shoulder joint as well as changing wing curvature.
-      ctx.rotate(-0.16 - lift * 0.65);
-      ctx.scale(1, factor * (0.78 + 0.22 * lift));
+      // Curved, feathered wings read as a bird rather than a straight aircraft shape.
+      ctx.rotate(-0.08 - lift * 0.52);
+      ctx.scale(1, factor * (0.72 + 0.28 * lift));
       ctx.beginPath();
-      ctx.moveTo(-1.1, -0.2);
-      ctx.bezierCurveTo(-2.6, -3.4 * lift, -7.5, -8.2 * lift, -11.8, -9.4 * lift);
-      ctx.bezierCurveTo(-10.4, -5.4 * lift, -8.0, -2.2 * lift, -5.0, -0.6);
-      ctx.bezierCurveTo(-3.4, 0.0, -2.0, 0.25, -1.1, -0.2);
+      ctx.moveTo(-0.7, -0.1);
+      ctx.bezierCurveTo(-3.2, -4.5 * lift, -8.2, -8.3 * lift, -13.2, -7.7 * lift);
+      ctx.bezierCurveTo(-11.6, -4.1 * lift, -8.4, -1.5 * lift, -4.2, 0.35);
+      ctx.bezierCurveTo(-2.8, 0.7, -1.5, 0.45, -0.7, -0.1);
       ctx.closePath();
       ctx.fill();
       // Two small feather notches make the wing less like a flat triangle.
       ctx.globalAlpha *= 0.72;
       ctx.lineWidth = 0.5;
       ctx.beginPath();
-      ctx.moveTo(-5.5, -0.8);
-      ctx.quadraticCurveTo(-8.3, -3.1 * lift, -9.6, -5.4 * lift);
-      ctx.moveTo(-4.0, -0.6);
-      ctx.quadraticCurveTo(-6.3, -2.7 * lift, -7.0, -4.6 * lift);
+      ctx.moveTo(-5.1, -0.5);
+      ctx.quadraticCurveTo(-8.4, -2.8 * lift, -10.2, -5.2 * lift);
+      ctx.moveTo(-3.8, -0.35);
+      ctx.quadraticCurveTo(-6.2, -2.1 * lift, -7.5, -4.1 * lift);
       ctx.stroke();
       ctx.restore();
     }
