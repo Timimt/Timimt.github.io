@@ -20,7 +20,7 @@
 
   const VISUAL_STORAGE_KEY = "timimt-visual-theme";
   const THEME_STORAGE_KEY = "timimt-theme";
-  const INK_BACKGROUND_OPACITY = "0.42";
+  const INK_BACKGROUND_OPACITY = "0.58";
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const state = {
     busy: false,

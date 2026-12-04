@@ -229,7 +229,7 @@
       this._currentTime = this.duration / 1000;
       this.ctx.clearRect(0, 0, this.width, this.height);
       // Keep a stable ink bloom and landscape after the motion has ended.
-      this._drawInkDiffusion(4.6);
+      this._drawInkDiffusion(3.8, 0.32);
       this._drawLandscape(7.6, 0);
     }
 
@@ -322,7 +322,7 @@
       }
     }
 
-    _drawInkDiffusion(timeSec) {
+    _drawInkDiffusion(timeSec, opacity = 1) {
       const sources = [
         { x: 0.32, y: 0.37, impact: 1.000, mass: 0.120, seed: 13 },
         { x: 0.66, y: 0.42, impact: 1.450, mass: 0.110, seed: 37 }
@@ -333,6 +333,7 @@
       const D = 0.006; // normalized diffusion coefficient; x,y are measured in W units.
       const k = 1.55;  // concentration-to-opacity conversion factor.
       const t = timeSec;
+      const dissolve = 1 - smoothstep(2.0, 3.8, t) * 0.94;
 
       for (let py = 0; py < h; py++) {
         const y = (py + 0.5) * scaleY;
@@ -367,13 +368,13 @@
           data[i] = 34;
           data[i + 1] = 36;
           data[i + 2] = 31;
-          data[i + 3] = Math.round(clamp(alpha, 0, 0.92) * 255);
+          data[i + 3] = Math.round(clamp(alpha * opacity * dissolve, 0, 0.92) * 255);
         }
       }
       this.inkCtx.putImageData(this.diffusionImage, 0, 0);
       this.ctx.save();
       this.ctx.imageSmoothingEnabled = true;
-      this.ctx.globalAlpha = 0.94;
+      this.ctx.globalAlpha = 0.94 * opacity;
       this.ctx.drawImage(this.inkCanvas, 0, 0, this.width, this.height);
       this.ctx.restore();
 
@@ -415,51 +416,196 @@
 
     _drawLandscape(timeSec) {
       const ctx = this.ctx;
-      const w = this.width, h = this.height;
       const reveal = p => smoothstep(p[0], p[1], timeSec);
-      const far = reveal([2.35, 3.55]);
-      const mid = reveal([2.85, 4.05]);
-      const fore = reveal([3.35, 4.45]);
-      const fog = reveal([3.15, 4.25]);
-      const water = reveal([3.55, 4.7]);
+      const far = reveal([2.1, 3.35]);
+      const deep = reveal([2.65, 3.85]);
+      const high = reveal([3.15, 4.55]);
+      const fore = reveal([3.7, 5.0]);
+      const fog = reveal([3.0, 4.35]);
+      const water = reveal([4.15, 5.25]);
+      const compact = this.width < 700;
+
+      ctx.save();
+      if (compact) {
+        ctx.beginPath();
+        ctx.rect(0, this.height * 0.2, this.width, this.height * 0.8);
+        ctx.clip();
+      }
 
       if (far > 0) {
-        this._drawMountain(ctx, [
-          [0.00, 0.625], [0.12, 0.535], [0.21, 0.585], [0.37, 0.455],
-          [0.49, 0.555], [0.64, 0.485], [0.77, 0.575], [0.91, 0.505], [1.00, 0.565]
-        ], 0.79, '#777970', 0.26 * far, 0.0, 0.7);
-        this._drawMountain(ctx, [
-          [0.00, 0.675], [0.13, 0.605], [0.24, 0.65], [0.42, 0.535],
-          [0.55, 0.63], [0.73, 0.555], [0.88, 0.65], [1.00, 0.61]
-        ], 0.81, '#8A8B82', 0.19 * far, 0.0, 0.8);
+        this._drawMountain(
+          ctx,
+          [
+            [-0.08, 0.59], [0.02, 0.49], [0.09, 0.55], [0.17, 0.43],
+            [0.27, 0.52], [0.36, 0.46], [0.46, 0.57]
+          ],
+          0.67,
+          {
+            top: 'rgba(83,86,79,0.23)',
+            middle: 'rgba(95,98,90,0.13)',
+            contour: 'rgba(65,69,63,0.36)',
+            texture: 'rgba(69,73,67,0.18)'
+          },
+          0.78 * far,
+          0.9,
+          211,
+          28
+        );
+        this._drawMountain(
+          ctx,
+          [
+            [0.46, 0.56], [0.54, 0.47], [0.61, 0.52], [0.68, 0.39],
+            [0.76, 0.5], [0.86, 0.42], [0.95, 0.51], [1.08, 0.45]
+          ],
+          0.66,
+          {
+            top: 'rgba(91,94,86,0.19)',
+            middle: 'rgba(108,111,102,0.1)',
+            contour: 'rgba(70,74,67,0.32)',
+            texture: 'rgba(74,78,71,0.15)'
+          },
+          0.7 * far,
+          0.8,
+          227,
+          24
+        );
       }
-      if (mid > 0) {
-        this._drawMountain(ctx, [
-          [0.00, 0.765], [0.10, 0.665], [0.19, 0.72], [0.31, 0.615],
-          [0.42, 0.71], [0.58, 0.585], [0.70, 0.70], [0.83, 0.625], [1.00, 0.73]
-        ], 0.91, '#4E514A', 0.33 * mid, 0.0, 0.9);
+
+      if (deep > 0) {
+        this._drawMountain(
+          ctx,
+          [
+            [-0.05, 0.74], [0.06, 0.62], [0.14, 0.67], [0.24, 0.55],
+            [0.33, 0.64], [0.43, 0.58], [0.52, 0.73]
+          ],
+          0.83,
+          {
+            top: 'rgba(68,72,65,0.4)',
+            middle: 'rgba(83,87,79,0.2)',
+            contour: 'rgba(52,56,50,0.5)',
+            texture: 'rgba(55,59,53,0.25)'
+          },
+          0.72 * deep,
+          1,
+          307,
+          40
+        );
+        this._drawMountain(
+          ctx,
+          [
+            [0.43, 0.7], [0.52, 0.57], [0.59, 0.63], [0.66, 0.48],
+            [0.73, 0.59], [0.82, 0.52], [0.9, 0.64], [1.05, 0.59]
+          ],
+          0.8,
+          {
+            top: 'rgba(61,65,58,0.34)',
+            middle: 'rgba(81,85,77,0.18)',
+            contour: 'rgba(48,52,46,0.45)',
+            texture: 'rgba(52,56,50,0.22)'
+          },
+          0.64 * deep,
+          0.9,
+          331,
+          34
+        );
       }
+
+      if (fog > 0) this._drawFog(ctx, timeSec, fog * 0.62, 0.52);
+
+      if (high > 0) {
+        // Asymmetric "high distance" main peak: strong at the right, open paper at the left.
+        this._drawMountain(
+          ctx,
+          [
+            [0.48, 0.8], [0.53, 0.72], [0.57, 0.65], [0.61, 0.69],
+            [0.64, 0.57], [0.68, 0.61], [0.72, 0.49], [0.76, 0.4],
+            [0.785, 0.33], [0.805, 0.39], [0.825, 0.31], [0.845, 0.38],
+            [0.87, 0.35], [0.895, 0.47], [0.92, 0.52], [0.955, 0.59],
+            [0.99, 0.62], [1.06, 0.69]
+          ],
+          0.86,
+          {
+            top: 'rgba(40,44,38,0.72)',
+            middle: 'rgba(58,62,55,0.4)',
+            contour: 'rgba(31,35,30,0.78)',
+            texture: 'rgba(31,35,30,0.38)'
+          },
+          0.96 * high,
+          1.8,
+          409,
+          112
+        );
+        this._drawMountain(
+          ctx,
+          [
+            [0.07, 0.85], [0.12, 0.76], [0.16, 0.79], [0.2, 0.68],
+            [0.235, 0.73], [0.265, 0.62], [0.3, 0.69], [0.33, 0.72],
+            [0.37, 0.66], [0.405, 0.72], [0.44, 0.77], [0.49, 0.86]
+          ],
+          0.94,
+          {
+            top: 'rgba(58,62,55,0.42)',
+            middle: 'rgba(75,79,71,0.2)',
+            contour: 'rgba(43,47,41,0.55)',
+            texture: 'rgba(45,49,43,0.24)'
+          },
+          0.7 * high,
+          1.15,
+          433,
+          42
+        );
+      }
+
       if (fore > 0) {
-        // Near slopes frame the center, leaving an intentional valley of paper.
-        this._drawMountain(ctx, [
-          [0.00, 0.81], [0.07, 0.70], [0.16, 0.75], [0.25, 0.69], [0.33, 0.84]
-        ], 1.02, '#292C27', 0.57 * fore, 0.0, 1);
-        this._drawMountain(ctx, [
-          [0.69, 0.86], [0.78, 0.72], [0.86, 0.77], [0.94, 0.66], [1.00, 0.73]
-        ], 1.02, '#292C27', 0.53 * fore, 0.0, 1);
+        this._drawMountain(
+          ctx,
+          [
+            [-0.08, 0.92], [0.01, 0.75], [0.08, 0.81], [0.15, 0.71],
+            [0.21, 0.79], [0.28, 0.73], [0.35, 0.89]
+          ],
+          1.08,
+          {
+            top: 'rgba(35,39,34,0.8)',
+            middle: 'rgba(41,45,39,0.46)',
+            contour: 'rgba(26,30,26,0.88)',
+            texture: 'rgba(27,31,27,0.46)'
+          },
+          0.98 * fore,
+          1.7,
+          503,
+          70
+        );
+        this._drawMountain(
+          ctx,
+          [
+            [0.76, 1.02], [0.82, 0.84], [0.88, 0.9], [0.94, 0.73],
+            [1.03, 0.81]
+          ],
+          1.08,
+          {
+            top: 'rgba(36,40,35,0.68)',
+            middle: 'rgba(46,50,44,0.34)',
+            contour: 'rgba(28,32,28,0.78)',
+            texture: 'rgba(28,32,28,0.38)'
+          },
+          0.88 * fore,
+          1.35,
+          521,
+          46
+        );
         this._drawRockBrush(ctx, fore);
       }
-      if (fog > 0) this._drawFog(ctx, timeSec, fog);
+
+      if (fog > 0) this._drawFog(ctx, timeSec, fog * 0.78, 0.72);
       if (water > 0) this._drawWater(ctx, timeSec, water);
+      ctx.restore();
     }
 
-    _drawMountain(ctx, points, baseline, color, alpha, _unused, weight) {
+    _drawMountain(ctx, points, baseline, palette, alpha, weight, seed, textureCount) {
       const w = this.width, h = this.height;
+      if (alpha <= 0) return;
       ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.fillStyle = color;
-      // Reveal from left to right with a soft moving edge.
-      const reveal = clamp((this._currentTime || 0) / 1);
       ctx.beginPath();
       ctx.moveTo(points[0][0] * w, baseline * h);
       ctx.lineTo(points[0][0] * w, points[0][1] * h);
@@ -472,18 +618,17 @@
       const last = points[points.length - 1];
       ctx.quadraticCurveTo(last[0] * w, last[1] * h, last[0] * w, baseline * h);
       ctx.closePath();
-      // Clip wipe: path appears as if drawn by a brush.
-      ctx.save();
-      ctx.beginPath();
-      const wipe = Math.max(0.02, clamp((this._currentTime - 2.15) / 2.35));
-      ctx.rect(0, 0, w * wipe, h);
-      ctx.clip();
-      ctx.fill();
-      ctx.restore();
 
-      // Delicate summit contour line, slightly broken in opacity.
-      ctx.globalAlpha = alpha * 0.44;
-      ctx.strokeStyle = color;
+      const peakY = Math.min(...points.map(point => point[1])) * h;
+      const fill = ctx.createLinearGradient(0, peakY, 0, baseline * h);
+      fill.addColorStop(0, palette.top);
+      fill.addColorStop(0.62, palette.middle);
+      fill.addColorStop(1, 'rgba(31,35,30,0)');
+      ctx.fillStyle = fill;
+      ctx.fill();
+
+      ctx.globalAlpha = alpha * 0.78;
+      ctx.strokeStyle = palette.contour;
       ctx.lineWidth = Math.max(0.65, w * 0.0008 * weight);
       ctx.beginPath();
       ctx.moveTo(points[0][0] * w, points[0][1] * h);
@@ -494,6 +639,41 @@
         ctx.quadraticCurveTo(prev[0] * w, prev[1] * h, mx, my);
       }
       ctx.stroke();
+
+      // Dry-brush texture strokes stay clipped inside the rock mass.
+      ctx.globalAlpha = alpha;
+      ctx.clip();
+      const random = seededRandom(seed);
+      const minX = Math.min(...points.map(point => point[0])) * w;
+      const maxX = Math.max(...points.map(point => point[0])) * w;
+      ctx.strokeStyle = palette.texture;
+      ctx.lineCap = 'round';
+      for (let i = 0; i < textureCount; i++) {
+        const x = minX + random() * Math.max(1, maxX - minX);
+        const y = peakY + random() * Math.max(1, baseline * h - peakY);
+        const length = (5 + random() * 25) * Math.max(0.75, w / 1200);
+        const drop = length * (0.25 + random() * 0.7);
+        ctx.lineWidth = (0.45 + random() * 1.1) * Math.max(0.8, w / 1200);
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.quadraticCurveTo(
+          x + length * (0.35 + random() * 0.3),
+          y + drop * 0.25,
+          x + length * (random() < 0.5 ? 1 : 0.55),
+          y + drop
+        );
+        ctx.stroke();
+      }
+      ctx.globalAlpha = alpha * 0.3;
+      ctx.fillStyle = palette.contour;
+      for (let i = 0; i < Math.floor(textureCount * 0.45); i++) {
+        const x = minX + random() * Math.max(1, maxX - minX);
+        const y = peakY + random() * Math.max(1, baseline * h - peakY);
+        const radius = (0.35 + random() * 1.2) * Math.max(0.8, w / 1200);
+        ctx.beginPath();
+        ctx.ellipse(x, y, radius * 1.6, radius, random(), 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
 
@@ -504,10 +684,12 @@
       ctx.strokeStyle = '#20231F';
       ctx.lineCap = 'round';
       const strokes = [
-        [0.04, 0.84, 0.11, 0.76, 0.18, 0.82],
-        [0.12, 0.88, 0.18, 0.80, 0.24, 0.86],
-        [0.79, 0.88, 0.86, 0.78, 0.93, 0.83],
-        [0.87, 0.91, 0.93, 0.80, 0.99, 0.85]
+        [0.01, 0.79, 0.08, 0.75, 0.14, 0.8],
+        [0.04, 0.85, 0.11, 0.78, 0.18, 0.84],
+        [0.1, 0.9, 0.17, 0.81, 0.24, 0.87],
+        [0.15, 0.94, 0.21, 0.84, 0.29, 0.91],
+        [0.79, 0.9, 0.86, 0.78, 0.93, 0.84],
+        [0.86, 0.94, 0.93, 0.82, 1.0, 0.87]
       ];
       for (let i = 0; i < strokes.length; i++) {
         const p = strokes[i];
@@ -520,34 +702,147 @@
       ctx.restore();
     }
 
-    _drawFog(ctx, timeSec, strength) {
+    _drawPines(ctx, strength) {
+      if (strength <= 0) return;
       const w = this.width, h = this.height;
+      const trees = [
+        { x: 0.075, y: 0.79, scale: 1.0, lean: -0.015 },
+        { x: 0.145, y: 0.825, scale: 0.72, lean: 0.022 },
+        { x: 0.89, y: 0.805, scale: 0.66, lean: 0.03 }
+      ];
+      ctx.save();
+      ctx.globalAlpha = 0.5 * strength;
+      ctx.strokeStyle = '#20241f';
+      ctx.fillStyle = '#20241f';
+      ctx.lineCap = 'round';
+      for (const tree of trees) {
+        const unit = Math.max(0.75, Math.min(1.2, w / 1200)) * tree.scale;
+        const x = tree.x * w;
+        const y = tree.y * h;
+        ctx.lineWidth = 2.1 * unit;
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.bezierCurveTo(
+          x + tree.lean * w * 0.15,
+          y - 36 * unit,
+          x + tree.lean * w * 0.3,
+          y - 74 * unit,
+          x + tree.lean * w * 0.45,
+          y - 112 * unit
+        );
+        ctx.stroke();
+        for (let level = 0; level < 6; level++) {
+          const branchY = y - (22 + level * 15) * unit;
+          const branchX = x + tree.lean * w * (0.06 + level * 0.052);
+          const direction = level % 2 === 0 ? 1 : -1;
+          const reach = (22 + ((level * 7) % 11)) * unit;
+          ctx.lineWidth = 1.05 * unit;
+          ctx.beginPath();
+          ctx.moveTo(branchX, branchY);
+          ctx.bezierCurveTo(
+            branchX + direction * reach * 0.28,
+            branchY - 4 * unit,
+            branchX + direction * reach * 0.72,
+            branchY + 3 * unit,
+            branchX + direction * reach,
+            branchY - 2 * unit
+          );
+          ctx.stroke();
+
+          // Sparse fan-shaped needles are closer to calligraphic pine foliage
+          // than a symmetrical triangle.
+          for (let needle = 0; needle < 4; needle++) {
+            const nx = branchX + direction * reach * (0.56 + needle * 0.11);
+            const ny = branchY - 1 + needle * 0.65 * unit;
+            ctx.lineWidth = 0.68 * unit;
+            ctx.beginPath();
+            ctx.moveTo(nx, ny);
+            ctx.quadraticCurveTo(
+              nx + direction * 4.5 * unit,
+              ny - 6 * unit,
+              nx + direction * 8.5 * unit,
+              ny - 3.5 * unit
+            );
+            ctx.stroke();
+          }
+          if (level % 2 === 1) {
+            const counterReach = reach * 0.48;
+            ctx.lineWidth = 0.85 * unit;
+            ctx.beginPath();
+            ctx.moveTo(branchX, branchY + 1 * unit);
+            ctx.quadraticCurveTo(
+              branchX - direction * counterReach * 0.55,
+              branchY - 2 * unit,
+              branchX - direction * counterReach,
+              branchY + 1.5 * unit
+            );
+            ctx.stroke();
+          }
+        }
+      }
+      ctx.restore();
+    }
+
+    _drawFog(ctx, timeSec, strength, vertical = 0.6) {
+      const w = this.width, h = this.height;
+      const random = seededRandom(997);
       const groups = [
-        { x: 0.16, y: 0.65, rx: 0.19, ry: 0.035, phase: 0.2 },
-        { x: 0.49, y: 0.60, rx: 0.23, ry: 0.043, phase: 2.1 },
-        { x: 0.82, y: 0.68, rx: 0.17, ry: 0.032, phase: 4.0 }
+        { x: 0.08, y: vertical - 0.025, width: 0.38, phase: 0.2 },
+        { x: 0.43, y: vertical + 0.012, width: 0.46, phase: 2.1 },
+        { x: 0.78, y: vertical - 0.005, width: 0.36, phase: 4.0 }
       ];
       ctx.save();
       for (const g of groups) {
-        const drift = Math.sin(timeSec * 0.42 + g.phase) * 0.012;
+        const drift = Math.sin(timeSec * 0.36 + g.phase) * 0.025;
         const x = (g.x + drift) * w;
         const y = g.y * h;
-        const grad = ctx.createRadialGradient(x, y, 0, x, y, g.rx * w);
-        grad.addColorStop(0, 'rgba(243,240,231,0.48)');
-        grad.addColorStop(0.48, 'rgba(243,240,231,0.23)');
-        grad.addColorStop(1, 'rgba(243,240,231,0)');
-        ctx.globalAlpha = strength * 0.70;
-        ctx.fillStyle = grad;
+        for (let lobe = 0; lobe < 7; lobe++) {
+          const offset = (lobe - 3) * g.width * w * 0.13;
+          const lobeX = x + offset + Math.sin(lobe * 1.8 + g.phase) * w * 0.016;
+          const lobeY = y + Math.sin(lobe * 1.31 + g.phase) * h * 0.012;
+          const radius = w * g.width * (0.085 + random() * 0.045);
+          const grad = ctx.createRadialGradient(lobeX, lobeY, 0, lobeX, lobeY, radius);
+          grad.addColorStop(0, 'rgba(247,244,235,0.66)');
+          grad.addColorStop(0.46, 'rgba(243,240,231,0.34)');
+          grad.addColorStop(1, 'rgba(243,240,231,0)');
+          ctx.globalAlpha = strength * (0.32 + random() * 0.18);
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.ellipse(
+            lobeX,
+            lobeY,
+            radius,
+            radius * (0.18 + random() * 0.1),
+            (random() - 0.5) * 0.05,
+            0,
+            Math.PI * 2
+          );
+          ctx.fill();
+        }
+
+        // Broken calligraphic wisps keep the cloud from becoming a plain ellipse.
+        ctx.globalAlpha = strength * 0.2;
+        ctx.strokeStyle = '#F7F4EB';
+        ctx.lineWidth = Math.max(1.2, h * 0.0024);
+        ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.ellipse(x, y, g.rx * w, g.ry * h, 0, 0, Math.PI * 2);
-        ctx.fill();
-        // Two imperfect wisps keep the fog from looking like a simple oval.
-        ctx.globalAlpha = strength * 0.16;
-        ctx.strokeStyle = '#F3F0E7';
-        ctx.lineWidth = Math.max(2, h * 0.004);
-        ctx.beginPath();
-        ctx.moveTo(x - g.rx * w * 0.72, y + 3);
-        ctx.bezierCurveTo(x - g.rx * w * 0.25, y - 8, x + g.rx * w * 0.18, y + 7, x + g.rx * w * 0.78, y - 2);
+        ctx.moveTo(x - g.width * w * 0.46, y + h * 0.006);
+        ctx.bezierCurveTo(
+          x - g.width * w * 0.2,
+          y - h * 0.028,
+          x + g.width * w * 0.12,
+          y + h * 0.029,
+          x + g.width * w * 0.3,
+          y - h * 0.006
+        );
+        ctx.bezierCurveTo(
+          x + g.width * w * 0.37,
+          y - h * 0.018,
+          x + g.width * w * 0.43,
+          y + h * 0.013,
+          x + g.width * w * 0.5,
+          y
+        );
         ctx.stroke();
       }
       ctx.restore();
@@ -555,26 +850,61 @@
 
     _drawWater(ctx, timeSec, strength) {
       const w = this.width, h = this.height;
-      const lines = [
-        [0.07, 0.835, 0.30, 0.818, 0.48, 0.835, 0.65],
-        [0.28, 0.875, 0.47, 0.858, 0.72, 0.874, 0.48],
-        [0.57, 0.825, 0.73, 0.813, 0.94, 0.832, 0.52],
-        [0.12, 0.925, 0.31, 0.914, 0.51, 0.927, 0.35],
-        [0.54, 0.905, 0.70, 0.892, 0.91, 0.906, 0.38],
-        [0.35, 0.965, 0.48, 0.954, 0.62, 0.966, 0.30],
-        [0.02, 0.885, 0.13, 0.875, 0.24, 0.886, 0.24]
-      ];
+      const random = seededRandom(619);
       ctx.save();
       ctx.lineCap = 'round';
-      for (let i = 0; i < lines.length; i++) {
-        const p = lines[i];
-        const dx = Math.sin(timeSec * 0.35 + i * 1.7) * 2.2;
-        ctx.globalAlpha = strength * (0.16 + (i % 3) * 0.055);
-        ctx.strokeStyle = i % 3 === 0 ? '#343730' : '#66685F';
-        ctx.lineWidth = (0.65 + (i % 3) * 0.35) * Math.max(0.8, w / 1200);
+      for (let row = 0; row < 13; row++) {
+        const y = (0.76 + row * 0.018) * h;
+        const count = row < 5 ? 6 : 8;
+        for (let column = 0; column < count; column++) {
+          const x = (0.04 + random() * 0.82) * w;
+          const length = (18 + random() * 42) * Math.max(0.8, w / 1200);
+          const wave = Math.sin(timeSec * 0.32 + row * 1.37 + column * 2.1) * 1.4;
+          ctx.globalAlpha = strength * (0.1 + random() * 0.14);
+          ctx.strokeStyle = row % 3 === 0 ? '#30342e' : '#696c63';
+          ctx.lineWidth =
+            (0.45 + (row % 4) * 0.14) * Math.max(0.8, w / 1200);
+          ctx.beginPath();
+          ctx.moveTo(x, y + wave);
+          ctx.quadraticCurveTo(
+            x + length * 0.5,
+            y - 3.2 + wave,
+            x + length,
+            y + wave * 0.35
+          );
+          ctx.stroke();
+        }
+      }
+
+      // Three long horizon lines anchor the wavelets without looking like contours.
+      for (let line = 0; line < 3; line++) {
+        const y = (0.75 + line * 0.012) * h;
+        ctx.globalAlpha = strength * (0.12 + line * 0.025);
+        ctx.strokeStyle = '#5d6159';
+        ctx.lineWidth = Math.max(0.5, 0.7 * Math.max(0.8, w / 1200));
         ctx.beginPath();
-        ctx.moveTo(p[0] * w + dx, p[1] * h);
-        ctx.bezierCurveTo(p[2] * w + dx, (p[1] - 0.012) * h, p[3] * w + dx, (p[4] + 0.010) * h, p[4] * w + dx, p[5] * h);
+        ctx.moveTo(w * (0.04 + line * 0.07), y);
+        ctx.bezierCurveTo(
+          w * 0.3,
+          y - h * 0.006,
+          w * 0.67,
+          y + h * 0.006,
+          w * 0.96,
+          y - h * 0.002
+        );
+        ctx.stroke();
+      }
+
+      // A few short vertical strokes suggest reflections beneath the main peak.
+      ctx.globalAlpha = strength * 0.12;
+      ctx.strokeStyle = '#4b5048';
+      for (let i = 0; i < 15; i++) {
+        const x = (0.54 + random() * 0.4) * w;
+        const y = (0.78 + random() * 0.16) * h;
+        ctx.lineWidth = Math.max(0.45, Math.max(0.8, w / 1200));
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.quadraticCurveTo(x + 1.8, y + 5, x - 0.8, y + 10);
         ctx.stroke();
       }
       ctx.restore();
@@ -587,7 +917,9 @@
         [{ x: -0.05 * W, y: 0.24 * H }, { x: 0.20 * W, y: 0.08 * H }, { x: 0.55 * W, y: 0.19 * H }, { x: 1.10 * W, y: 0.10 * H }],
         [{ x: -0.09 * W, y: 0.43 * H }, { x: 0.18 * W, y: 0.30 * H }, { x: 0.52 * W, y: 0.38 * H }, { x: 1.07 * W, y: 0.25 * H }],
         [{ x: -0.06 * W, y: 0.18 * H }, { x: 0.23 * W, y: 0.04 * H }, { x: 0.61 * W, y: 0.14 * H }, { x: 1.09 * W, y: 0.06 * H }],
-        [{ x: -0.08 * W, y: 0.30 * H }, { x: 0.14 * W, y: 0.20 * H }, { x: 0.48 * W, y: 0.27 * H }, { x: 1.08 * W, y: 0.19 * H }]
+        [{ x: -0.08 * W, y: 0.30 * H }, { x: 0.14 * W, y: 0.20 * H }, { x: 0.48 * W, y: 0.27 * H }, { x: 1.08 * W, y: 0.19 * H }],
+        [{ x: -0.1 * W, y: 0.47 * H }, { x: 0.16 * W, y: 0.32 * H }, { x: 0.53 * W, y: 0.41 * H }, { x: 1.1 * W, y: 0.28 * H }],
+        [{ x: -0.04 * W, y: 0.14 * H }, { x: 0.29 * W, y: 0.015 * H }, { x: 0.67 * W, y: 0.1 * H }, { x: 1.1 * W, y: 0.04 * H }]
       ];
       return paths[index];
     }
@@ -596,11 +928,13 @@
       if (timeSec < 4.42) return;
       const ctx = this.ctx;
       const birds = [
-        { start: 4.45, duration: 2.72, size: 15, phase: 0.1, alpha: 0.88 },
-        { start: 4.58, duration: 2.75, size: 12, phase: 1.3, alpha: 0.78 },
-        { start: 4.72, duration: 2.55, size: 10, phase: 2.4, alpha: 0.72 },
-        { start: 4.88, duration: 2.55, size: 9, phase: 0.8, alpha: 0.62 },
-        { start: 5.02, duration: 2.45, size: 8, phase: 2.0, alpha: 0.58 }
+        { start: 3.9, duration: 4.35, size: 28, phase: 0.1, alpha: 0.94 },
+        { start: 4.02, duration: 4.2, size: 23, phase: 1.3, alpha: 0.88 },
+        { start: 4.14, duration: 4.05, size: 19, phase: 2.4, alpha: 0.82 },
+        { start: 4.27, duration: 3.95, size: 17, phase: 0.8, alpha: 0.76 },
+        { start: 4.4, duration: 3.85, size: 15, phase: 2.0, alpha: 0.7 },
+        { start: 4.53, duration: 3.75, size: 13, phase: 3.1, alpha: 0.64 },
+        { start: 4.66, duration: 3.65, size: 11, phase: 4.0, alpha: 0.58 }
       ];
       birds.forEach((b, i) => {
         const p = this._birdPath(i);
@@ -612,7 +946,7 @@
         const flap = Math.sin((timeSec - b.start) * (Math.PI * 2 / 0.82) + b.phase);
         const wingLift = 0.48 + 0.38 * flap;
         const fade = smoothstep(0, 0.08, u) * (1 - smoothstep(0.88, 1, u));
-        const size = b.size * Math.max(0.75, this.width / 1200);
+        const size = b.size * Math.max(0.8, this.width / 1200);
 
         ctx.save();
         ctx.translate(pos.x, pos.y);

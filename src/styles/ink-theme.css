@@ -167,8 +167,8 @@
 :root[data-visual-theme="ink"] .site-main {
   background: linear-gradient(
     180deg,
-    rgba(243, 240, 231, 0.18),
-    rgba(243, 240, 231, 0.3)
+    rgba(243, 240, 231, 0.1),
+    rgba(243, 240, 231, 0.2)
   );
 }
 
@@ -639,6 +639,18 @@ body.ink-transition-lock {
 }
 
 @media (max-width: 719px) {
+  body:not(.ink-transition-lock) .ink-wash-transition-canvas {
+    opacity: 0.46 !important;
+  }
+
+  :root[data-visual-theme="ink"] .site-main {
+    background: linear-gradient(
+      180deg,
+      rgba(243, 240, 231, 0.16),
+      rgba(243, 240, 231, 0.26)
+    );
+  }
+
   .ink-theme-toggle {
     min-height: 36px;
     padding-inline: 0.58rem;
