@@ -1,7 +1,6 @@
 ---
 import { site } from "../data/site";
 import ThemeToggle from "../components/ThemeToggle.astro";
-import InkThemeToggle from "../components/InkThemeToggle.astro";
 import InkTransition from "../components/InkTransition.astro";
 import "../styles/global.css";
 import "../styles/ink-theme.css";
@@ -26,7 +25,7 @@ const navItems = [
 ---
 
 <!doctype html>
-<html lang="zh-Hant" data-visual-theme="paper">
+<html lang="zh-Hant" data-theme="light" data-visual-theme="paper">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -49,13 +48,10 @@ const navItems = [
     <script is:inline>
       (() => {
         try {
-          const saved = localStorage.getItem("timimt-theme");
-          const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-          document.documentElement.dataset.theme = saved === "light" || saved === "dark"
-            ? saved
-            : prefersDark ? "dark" : "light";
-          document.documentElement.dataset.visualTheme =
-            localStorage.getItem("timimt-visual-theme") === "ink" ? "ink" : "paper";
+          const visualTheme = localStorage.getItem("timimt-visual-theme");
+          const isInk = visualTheme === "ink";
+          document.documentElement.dataset.theme = isInk ? "ink" : "light";
+          document.documentElement.dataset.visualTheme = isInk ? "ink" : "paper";
         } catch {
           document.documentElement.dataset.theme = "light";
           document.documentElement.dataset.visualTheme = "paper";
@@ -80,7 +76,6 @@ const navItems = [
           ))}
         </nav>
         <div class="header-actions">
-          <InkThemeToggle />
           <ThemeToggle />
           <details class="mobile-menu">
             <summary class="icon-button" aria-label="開啟選單">
@@ -117,16 +112,5 @@ const navItems = [
     </footer>
 
     <InkTransition />
-
-    <script is:inline>
-      const toggle = document.querySelector("[data-theme-toggle]");
-      if (toggle) {
-        toggle.addEventListener("click", () => {
-          const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-          document.documentElement.dataset.theme = next;
-          localStorage.setItem("timimt-theme", next);
-        });
-      }
-    </script>
   </body>
 </html>

@@ -1,0 +1,687 @@
+/*
+ * InkWashTransition — procedural Chinese ink-wash transition
+ * Dependency-free Canvas 2D implementation.
+ *
+ * Integration:
+ *   const ink = new InkWashTransition({
+ *     onComplete: () => document.documentElement.dataset.theme = 'ink'
+ *   });
+ *   document.querySelector('#theme-toggle').addEventListener('click', () => ink.start());
+ *
+ * The canvas draws only the transition artwork. Your existing website CSS is
+ * responsible for switching the page's actual colors/layout at onComplete.
+ */
+(function (global) {
+  'use strict';
+
+  const clamp = (v, min = 0, max = 1) => Math.max(min, Math.min(max, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const smoothstep = (a, b, x) => {
+    const t = clamp((x - a) / (b - a));
+    return t * t * (3 - 2 * t);
+  };
+  const easeOutCubic = t => 1 - Math.pow(1 - clamp(t), 3);
+  const easeInQuad = t => clamp(t) * clamp(t);
+  const easeOutBack = t => {
+    const c1 = 1.70158, c3 = c1 + 1;
+    const x = clamp(t) - 1;
+    return 1 + c3 * x * x * x + c1 * x * x;
+  };
+
+  function hash32(n) {
+    n = Math.imul(n ^ (n >>> 16), 0x45d9f3b);
+    n = Math.imul(n ^ (n >>> 16), 0x45d9f3b);
+    return (n ^ (n >>> 16)) >>> 0;
+  }
+
+  function seededRandom(seed) {
+    let state = seed >>> 0;
+    return function () {
+      state = (state + 0x6D2B79F5) >>> 0;
+      let t = state;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // Smooth, deterministic 1-D value noise. The angular input is periodicized
+  // by mixing several sine harmonics in the ink-boundary function below.
+  function valueNoise1D(x, seed) {
+    const i = Math.floor(x), f = x - i;
+    const a = hash32(i + seed) / 4294967295;
+    const b = hash32(i + 1 + seed) / 4294967295;
+    const u = f * f * (3 - 2 * f);
+    return lerp(a, b, u) * 2 - 1;
+  }
+
+  function cubicPoint(p0, p1, p2, p3, t) {
+    const mt = 1 - t;
+    return {
+      x: mt * mt * mt * p0.x + 3 * mt * mt * t * p1.x + 3 * mt * t * t * p2.x + t * t * t * p3.x,
+      y: mt * mt * mt * p0.y + 3 * mt * mt * t * p1.y + 3 * mt * t * t * p2.y + t * t * t * p3.y
+    };
+  }
+
+  function cubicTangent(p0, p1, p2, p3, t) {
+    const mt = 1 - t;
+    return {
+      x: 3 * mt * mt * (p1.x - p0.x) + 6 * mt * t * (p2.x - p1.x) + 3 * t * t * (p3.x - p2.x),
+      y: 3 * mt * mt * (p1.y - p0.y) + 6 * mt * t * (p2.y - p1.y) + 3 * t * t * (p3.y - p2.y)
+    };
+  }
+
+  class InkWashTransition {
+    constructor(options = {}) {
+      this.options = options;
+      this.duration = options.duration || 7600;
+      this.quality = clamp(options.quality == null ? 0.34 : options.quality, 0.2, 0.65);
+      this.canvas = options.canvas || document.createElement('canvas');
+      this.ownsCanvas = !options.canvas;
+      this.canvas.classList.add('ink-wash-transition-canvas');
+      Object.assign(this.canvas.style, {
+        position: 'fixed', inset: '0', width: '100vw', height: '100vh',
+        display: 'block', pointerEvents: 'none', zIndex: String(options.zIndex == null ? 0 : options.zIndex),
+        opacity: '1'
+      });
+      if (this.ownsCanvas) document.body.appendChild(this.canvas);
+      this.ctx = this.canvas.getContext('2d', { alpha: true, desynchronized: true });
+      this.running = false;
+      this.showingFinal = false;
+      this.raf = 0;
+      this.startTime = 0;
+      this.lastTime = 0;
+      this.width = 1;
+      this.height = 1;
+      this.dpr = 1;
+      this.inkCanvas = document.createElement('canvas');
+      this.inkCtx = this.inkCanvas.getContext('2d', { alpha: true });
+      this.diffusionImage = null;
+      this.diffusionData = null;
+      this.diffusionW = 0;
+      this.diffusionH = 0;
+      this.splashes = [];
+      this.reducedMotion = !!(global.matchMedia && global.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      this._resizeHandler = () => this.resize();
+      global.addEventListener('resize', this._resizeHandler, { passive: true });
+      this.resize();
+      this._boundFrame = t => this._frame(t);
+    }
+
+    resize() {
+      const rect = global.visualViewport
+        ? { width: global.visualViewport.width, height: global.visualViewport.height }
+        : { width: global.innerWidth, height: global.innerHeight };
+      this.width = Math.max(1, rect.width);
+      this.height = Math.max(1, rect.height);
+      this.dpr = Math.min(global.devicePixelRatio || 1, 2);
+      this.canvas.width = Math.round(this.width * this.dpr);
+      this.canvas.height = Math.round(this.height * this.dpr);
+      this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+
+      // Diffusion is evaluated at a reduced resolution, then smoothly upscaled.
+      // This keeps the per-frame pixel workload bounded on mobile devices.
+      this.diffusionW = Math.min(520, Math.max(160, Math.round(this.width * this.quality)));
+      this.diffusionH = Math.min(320, Math.max(100, Math.round(this.height * this.quality)));
+      this.inkCanvas.width = this.diffusionW;
+      this.inkCanvas.height = this.diffusionH;
+      this.diffusionImage = this.inkCtx.createImageData(this.diffusionW, this.diffusionH);
+      this.diffusionData = this.diffusionImage.data;
+      this._buildSplashParticles();
+      if (this.showingFinal) this._drawFinalStill();
+    }
+
+    _buildSplashParticles() {
+      const random = seededRandom(902104);
+      this.splashes = [
+        { time: 1000, x: 0.32, y: 0.37, items: [] },
+        { time: 1450, x: 0.66, y: 0.42, items: [] }
+      ];
+      for (let s = 0; s < this.splashes.length; s++) {
+        const count = this.reducedMotion ? 6 : 11;
+        for (let i = 0; i < count; i++) {
+          const angle = -Math.PI * 0.92 + random() * Math.PI * 1.84;
+          const speed = (0.13 + random() * 0.42) * this.width; // px/s
+          this.splashes[s].items.push({
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - (0.05 + random() * 0.13) * this.height,
+            radius: (0.7 + random() * 2.3) * Math.max(0.7, this.width / 1200),
+            life: 0.35 + random() * 0.55,
+            seed: random() * 20
+          });
+        }
+      }
+    }
+
+    start() {
+      if (this.running) return;
+      if (this.reducedMotion) {
+        this._drawReducedFinal();
+        this._finish();
+        return;
+      }
+      this.running = true;
+      this.showingFinal = false;
+      this.startTime = performance.now();
+      this.lastTime = this.startTime;
+      this.canvas.style.display = 'block';
+      this.canvas.style.opacity = '1';
+      cancelAnimationFrame(this.raf);
+      this.raf = requestAnimationFrame(this._boundFrame);
+    }
+
+    showFinal() {
+      this.running = false;
+      this.showingFinal = true;
+      cancelAnimationFrame(this.raf);
+      this.raf = 0;
+      this.canvas.style.display = 'block';
+      this.canvas.style.opacity = '1';
+      this._drawFinalStill();
+    }
+
+    stop() {
+      this.running = false;
+      cancelAnimationFrame(this.raf);
+      this.raf = 0;
+      this.ctx.clearRect(0, 0, this.width, this.height);
+    }
+
+    destroy() {
+      this.stop();
+      global.removeEventListener('resize', this._resizeHandler);
+      if (this.ownsCanvas && this.canvas.parentNode) this.canvas.parentNode.removeChild(this.canvas);
+    }
+
+    _frame(now) {
+      if (!this.running) return;
+      const elapsed = now - this.startTime;
+      this._currentTime = elapsed / 1000;
+      const dt = Math.min(0.05, Math.max(0, (now - this.lastTime) / 1000));
+      this.lastTime = now;
+      this.ctx.clearRect(0, 0, this.width, this.height);
+      this._drawInkDiffusion(elapsed / 1000);
+      this._drawDrops(elapsed);
+      this._drawSplashes(elapsed / 1000);
+      this._drawLandscape(elapsed / 1000, dt);
+      this._drawBirds(elapsed / 1000);
+
+      if (elapsed >= this.duration) {
+        this._finish();
+        return;
+      }
+      this.raf = requestAnimationFrame(this._boundFrame);
+    }
+
+    _finish() {
+      this.running = false;
+      this.showingFinal = true;
+      cancelAnimationFrame(this.raf);
+      this.raf = 0;
+      // Freeze the final artwork as a still background instead of removing it.
+      this._drawFinalStill();
+      // The site changes its actual CSS theme through this callback.
+      if (typeof this.options.onComplete === 'function') this.options.onComplete();
+      this.canvas.dispatchEvent(new CustomEvent('inkwash:complete'));
+    }
+
+    _drawFinalStill() {
+      this._currentTime = this.duration / 1000;
+      this.ctx.clearRect(0, 0, this.width, this.height);
+      // Keep a stable ink bloom and landscape after the motion has ended.
+      this._drawInkDiffusion(4.6);
+      this._drawLandscape(7.6, 0);
+    }
+
+    _drawReducedFinal() {
+      this._drawFinalStill();
+    }
+
+    reset() {
+      // Call this when returning to the original beige theme.
+      this.running = false;
+      cancelAnimationFrame(this.raf);
+      this.raf = 0;
+      this.ctx.clearRect(0, 0, this.width, this.height);
+      this.canvas.style.display = 'none';
+      this.canvas.style.opacity = '1';
+      this.showingFinal = false;
+    }
+
+    _drawDrops(elapsedMs) {
+      const drops = [
+        { start: 250, end: 1000, x: 0.32, y: 0.37, w: 15, h: 31, phase: 0.1 },
+        { start: 800, end: 1450, x: 0.66, y: 0.42, w: 12, h: 26, phase: 1.7 }
+      ];
+      const ctx = this.ctx;
+      for (const d of drops) {
+        if (elapsedMs < d.start || elapsedMs > d.end + 180) continue;
+        const duration = d.end - d.start;
+        const u = clamp((elapsedMs - d.start) / duration);
+        const impactAge = (elapsedMs - d.end) / 1000;
+        let x = d.x * this.width;
+        let y;
+        let sx = 1, sy = 1, alpha = 1;
+        if (u < 1) {
+          // y(t) = y0 + (y1-y0) * (0.18u + 0.82u²): accelerating fall.
+          const fall = 0.18 * u + 0.82 * u * u;
+          y = -0.075 * this.height + (d.y * this.height + 0.075 * this.height) * fall;
+          sx = 0.92 + 0.12 * u;
+          sy = 1.08 - 0.12 * u;
+        } else {
+          // Short impact squash, rebound, then fade into the spreading stain.
+          const k = clamp(impactAge / 0.18);
+          sx = 1 + 0.38 * Math.exp(-k * 9) * Math.sin(k * 8);
+          sy = 1 - 0.48 * Math.exp(-k * 9) * Math.sin(k * 8);
+          y = d.y * this.height + (impactAge > 0 ? Math.min(3, impactAge * 14) : 0);
+          alpha = 1 - smoothstep(0.04, 0.18, impactAge);
+        }
+        if (alpha <= 0) continue;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(sx, sy);
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = '#171914';
+        ctx.beginPath();
+        ctx.moveTo(0, -d.h * 0.58);
+        ctx.bezierCurveTo(d.w * 0.08, -d.h * 0.23, d.w * 0.62, d.h * 0.08, d.w * 0.47, d.h * 0.38);
+        ctx.bezierCurveTo(d.w * 0.31, d.h * 0.72, -d.w * 0.31, d.h * 0.72, -d.w * 0.47, d.h * 0.38);
+        ctx.bezierCurveTo(-d.w * 0.62, d.h * 0.08, -d.w * 0.08, -d.h * 0.23, 0, -d.h * 0.58);
+        ctx.closePath();
+        ctx.fill();
+        // A very small, soft outer halo gives the drop a wet edge.
+        ctx.shadowColor = 'rgba(20,22,18,0.24)';
+        ctx.shadowBlur = 5;
+        ctx.strokeStyle = 'rgba(24,25,21,0.22)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    _drawSplashes(timeSec) {
+      const ctx = this.ctx;
+      const gravity = 0.92 * this.height;
+      for (const splash of this.splashes) {
+        const age = timeSec - splash.time / 1000;
+        if (age < 0 || age > 0.95) continue;
+        for (const p of splash.items) {
+          const t = age;
+          const x = splash.x * this.width + p.vx * t;
+          const y = splash.y * this.height + p.vy * t + 0.5 * gravity * t * t;
+          const alpha = (1 - smoothstep(0, p.life, t)) * 0.78;
+          if (alpha <= 0 || x < -10 || x > this.width + 10 || y < -10 || y > this.height + 10) continue;
+          ctx.save();
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = '#22241F';
+          ctx.beginPath();
+          ctx.ellipse(x, y, p.radius * 0.72, p.radius * (1.0 + p.seed * 0.025), p.seed, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+    }
+
+    _drawInkDiffusion(timeSec) {
+      const sources = [
+        { x: 0.32, y: 0.37, impact: 1.000, mass: 0.120, seed: 13 },
+        { x: 0.66, y: 0.42, impact: 1.450, mass: 0.110, seed: 37 }
+      ];
+      const w = this.diffusionW, h = this.diffusionH;
+      const data = this.diffusionData;
+      const scaleX = this.width / w, scaleY = this.height / h;
+      const D = 0.006; // normalized diffusion coefficient; x,y are measured in W units.
+      const k = 1.55;  // concentration-to-opacity conversion factor.
+      const t = timeSec;
+
+      for (let py = 0; py < h; py++) {
+        const y = (py + 0.5) * scaleY;
+        const ny = y / this.width;
+        for (let px = 0; px < w; px++) {
+          const x = (px + 0.5) * scaleX;
+          let concentration = 0;
+          for (const s of sources) {
+            const age = t - s.impact;
+            if (age <= 0) continue;
+            // 2-D heat-kernel solution: C = M/(4πDt) * exp(-r²/(4Dt)).
+            // t is clamped away from zero to avoid a singular point source.
+            const te = Math.max(0.035, age);
+            const denom = 4 * D * te;
+            const dx = (x - s.x * this.width) / this.width;
+            const dy = (y - s.y * this.height) / this.width;
+            const theta = Math.atan2(dy, dx);
+            const boundaryWarp = 1
+              + 0.075 * Math.sin(3 * theta + s.seed)
+              + 0.038 * Math.sin(7 * theta - s.seed * 0.3)
+              + 0.028 * Math.sin(11 * theta + te * 0.55 + s.seed * 0.7);
+            const r2 = (dx * dx + dy * dy) / (boundaryWarp * boundaryWarp);
+            concentration += (s.mass / (Math.PI * denom)) * Math.exp(-r2 / denom);
+          }
+          // Beer-Lambert-like conversion prevents two stains from simply
+          // adding alpha linearly: alpha = 1 - exp(-k * total concentration).
+          let alpha = 1 - Math.exp(-k * concentration);
+          // Paper-fiber texture: deterministic, subtle variation only near edges.
+          const grain = Math.sin(px * 12.9898 + py * 78.233) * Math.sin(px * 0.31 + py * 0.17);
+          alpha *= clamp(0.985 + grain * 0.012, 0.96, 1);
+          const i = (py * w + px) * 4;
+          data[i] = 34;
+          data[i + 1] = 36;
+          data[i + 2] = 31;
+          data[i + 3] = Math.round(clamp(alpha, 0, 0.92) * 255);
+        }
+      }
+      this.inkCtx.putImageData(this.diffusionImage, 0, 0);
+      this.ctx.save();
+      this.ctx.imageSmoothingEnabled = true;
+      this.ctx.globalAlpha = 0.94;
+      this.ctx.drawImage(this.inkCanvas, 0, 0, this.width, this.height);
+      this.ctx.restore();
+
+      // Add a few fine capillary branches near the expanding outer edge.
+      this._drawInkFibers(timeSec, sources);
+    }
+
+    _drawInkFibers(timeSec, sources) {
+      const ctx = this.ctx;
+      for (const s of sources) {
+        const age = timeSec - s.impact;
+        if (age < 0.32 || age > 3.5) continue;
+        const progress = smoothstep(0.32, 2.5, age);
+        const baseR = this.width * Math.sqrt(4 * 0.006 * Math.max(0.035, age)) * 1.8;
+        const random = seededRandom(s.seed * 71);
+        ctx.save();
+        ctx.globalAlpha = 0.12 * (1 - smoothstep(2.6, 3.5, age));
+        ctx.strokeStyle = '#292B26';
+        for (let i = 0; i < 17; i++) {
+          const a = (i / 17) * Math.PI * 2 + (random() - 0.5) * 0.18;
+          const len = baseR * (0.035 + random() * 0.12) * progress;
+          const r = baseR * (0.88 + random() * 0.19);
+          const x = s.x * this.width + Math.cos(a) * r;
+          const y = s.y * this.height + Math.sin(a) * r;
+          ctx.lineWidth = 0.45 + random() * 0.8;
+          ctx.beginPath();
+          ctx.moveTo(x, y);
+          ctx.quadraticCurveTo(
+            x + Math.cos(a + 0.3) * len * 0.45,
+            y + Math.sin(a + 0.3) * len * 0.45,
+            x + Math.cos(a + 0.12) * len,
+            y + Math.sin(a + 0.12) * len
+          );
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    }
+
+    _drawLandscape(timeSec) {
+      const ctx = this.ctx;
+      const w = this.width, h = this.height;
+      const reveal = p => smoothstep(p[0], p[1], timeSec);
+      const far = reveal([2.35, 3.55]);
+      const mid = reveal([2.85, 4.05]);
+      const fore = reveal([3.35, 4.45]);
+      const fog = reveal([3.15, 4.25]);
+      const water = reveal([3.55, 4.7]);
+
+      if (far > 0) {
+        this._drawMountain(ctx, [
+          [0.00, 0.625], [0.12, 0.535], [0.21, 0.585], [0.37, 0.455],
+          [0.49, 0.555], [0.64, 0.485], [0.77, 0.575], [0.91, 0.505], [1.00, 0.565]
+        ], 0.79, '#777970', 0.26 * far, 0.0, 0.7);
+        this._drawMountain(ctx, [
+          [0.00, 0.675], [0.13, 0.605], [0.24, 0.65], [0.42, 0.535],
+          [0.55, 0.63], [0.73, 0.555], [0.88, 0.65], [1.00, 0.61]
+        ], 0.81, '#8A8B82', 0.19 * far, 0.0, 0.8);
+      }
+      if (mid > 0) {
+        this._drawMountain(ctx, [
+          [0.00, 0.765], [0.10, 0.665], [0.19, 0.72], [0.31, 0.615],
+          [0.42, 0.71], [0.58, 0.585], [0.70, 0.70], [0.83, 0.625], [1.00, 0.73]
+        ], 0.91, '#4E514A', 0.33 * mid, 0.0, 0.9);
+      }
+      if (fore > 0) {
+        // Near slopes frame the center, leaving an intentional valley of paper.
+        this._drawMountain(ctx, [
+          [0.00, 0.81], [0.07, 0.70], [0.16, 0.75], [0.25, 0.69], [0.33, 0.84]
+        ], 1.02, '#292C27', 0.57 * fore, 0.0, 1);
+        this._drawMountain(ctx, [
+          [0.69, 0.86], [0.78, 0.72], [0.86, 0.77], [0.94, 0.66], [1.00, 0.73]
+        ], 1.02, '#292C27', 0.53 * fore, 0.0, 1);
+        this._drawRockBrush(ctx, fore);
+      }
+      if (fog > 0) this._drawFog(ctx, timeSec, fog);
+      if (water > 0) this._drawWater(ctx, timeSec, water);
+    }
+
+    _drawMountain(ctx, points, baseline, color, alpha, _unused, weight) {
+      const w = this.width, h = this.height;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = color;
+      // Reveal from left to right with a soft moving edge.
+      const reveal = clamp((this._currentTime || 0) / 1);
+      ctx.beginPath();
+      ctx.moveTo(points[0][0] * w, baseline * h);
+      ctx.lineTo(points[0][0] * w, points[0][1] * h);
+      for (let i = 1; i < points.length; i++) {
+        const prev = points[i - 1], cur = points[i];
+        const mx = (prev[0] + cur[0]) * 0.5 * w;
+        const my = (prev[1] + cur[1]) * 0.5 * h;
+        ctx.quadraticCurveTo(prev[0] * w, prev[1] * h, mx, my);
+      }
+      const last = points[points.length - 1];
+      ctx.quadraticCurveTo(last[0] * w, last[1] * h, last[0] * w, baseline * h);
+      ctx.closePath();
+      // Clip wipe: path appears as if drawn by a brush.
+      ctx.save();
+      ctx.beginPath();
+      const wipe = Math.max(0.02, clamp((this._currentTime - 2.15) / 2.35));
+      ctx.rect(0, 0, w * wipe, h);
+      ctx.clip();
+      ctx.fill();
+      ctx.restore();
+
+      // Delicate summit contour line, slightly broken in opacity.
+      ctx.globalAlpha = alpha * 0.44;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = Math.max(0.65, w * 0.0008 * weight);
+      ctx.beginPath();
+      ctx.moveTo(points[0][0] * w, points[0][1] * h);
+      for (let i = 1; i < points.length; i++) {
+        const prev = points[i - 1], cur = points[i];
+        const mx = (prev[0] + cur[0]) * 0.5 * w;
+        const my = (prev[1] + cur[1]) * 0.5 * h;
+        ctx.quadraticCurveTo(prev[0] * w, prev[1] * h, mx, my);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    _drawRockBrush(ctx, strength) {
+      const w = this.width, h = this.height;
+      ctx.save();
+      ctx.globalAlpha = 0.20 * strength;
+      ctx.strokeStyle = '#20231F';
+      ctx.lineCap = 'round';
+      const strokes = [
+        [0.04, 0.84, 0.11, 0.76, 0.18, 0.82],
+        [0.12, 0.88, 0.18, 0.80, 0.24, 0.86],
+        [0.79, 0.88, 0.86, 0.78, 0.93, 0.83],
+        [0.87, 0.91, 0.93, 0.80, 0.99, 0.85]
+      ];
+      for (let i = 0; i < strokes.length; i++) {
+        const p = strokes[i];
+        ctx.lineWidth = (1.2 + i * 0.35) * Math.max(0.8, w / 1200);
+        ctx.beginPath();
+        ctx.moveTo(p[0] * w, p[1] * h);
+        ctx.quadraticCurveTo(p[2] * w, p[3] * h, p[4] * w, p[5] * h);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    _drawFog(ctx, timeSec, strength) {
+      const w = this.width, h = this.height;
+      const groups = [
+        { x: 0.16, y: 0.65, rx: 0.19, ry: 0.035, phase: 0.2 },
+        { x: 0.49, y: 0.60, rx: 0.23, ry: 0.043, phase: 2.1 },
+        { x: 0.82, y: 0.68, rx: 0.17, ry: 0.032, phase: 4.0 }
+      ];
+      ctx.save();
+      for (const g of groups) {
+        const drift = Math.sin(timeSec * 0.42 + g.phase) * 0.012;
+        const x = (g.x + drift) * w;
+        const y = g.y * h;
+        const grad = ctx.createRadialGradient(x, y, 0, x, y, g.rx * w);
+        grad.addColorStop(0, 'rgba(243,240,231,0.48)');
+        grad.addColorStop(0.48, 'rgba(243,240,231,0.23)');
+        grad.addColorStop(1, 'rgba(243,240,231,0)');
+        ctx.globalAlpha = strength * 0.70;
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.ellipse(x, y, g.rx * w, g.ry * h, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // Two imperfect wisps keep the fog from looking like a simple oval.
+        ctx.globalAlpha = strength * 0.16;
+        ctx.strokeStyle = '#F3F0E7';
+        ctx.lineWidth = Math.max(2, h * 0.004);
+        ctx.beginPath();
+        ctx.moveTo(x - g.rx * w * 0.72, y + 3);
+        ctx.bezierCurveTo(x - g.rx * w * 0.25, y - 8, x + g.rx * w * 0.18, y + 7, x + g.rx * w * 0.78, y - 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    _drawWater(ctx, timeSec, strength) {
+      const w = this.width, h = this.height;
+      const lines = [
+        [0.07, 0.835, 0.30, 0.818, 0.48, 0.835, 0.65],
+        [0.28, 0.875, 0.47, 0.858, 0.72, 0.874, 0.48],
+        [0.57, 0.825, 0.73, 0.813, 0.94, 0.832, 0.52],
+        [0.12, 0.925, 0.31, 0.914, 0.51, 0.927, 0.35],
+        [0.54, 0.905, 0.70, 0.892, 0.91, 0.906, 0.38],
+        [0.35, 0.965, 0.48, 0.954, 0.62, 0.966, 0.30],
+        [0.02, 0.885, 0.13, 0.875, 0.24, 0.886, 0.24]
+      ];
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (let i = 0; i < lines.length; i++) {
+        const p = lines[i];
+        const dx = Math.sin(timeSec * 0.35 + i * 1.7) * 2.2;
+        ctx.globalAlpha = strength * (0.16 + (i % 3) * 0.055);
+        ctx.strokeStyle = i % 3 === 0 ? '#343730' : '#66685F';
+        ctx.lineWidth = (0.65 + (i % 3) * 0.35) * Math.max(0.8, w / 1200);
+        ctx.beginPath();
+        ctx.moveTo(p[0] * w + dx, p[1] * h);
+        ctx.bezierCurveTo(p[2] * w + dx, (p[1] - 0.012) * h, p[3] * w + dx, (p[4] + 0.010) * h, p[4] * w + dx, p[5] * h);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    _birdPath(index) {
+      const W = this.width, H = this.height;
+      const paths = [
+        [{ x: -0.07 * W, y: 0.35 * H }, { x: 0.12 * W, y: 0.18 * H }, { x: 0.43 * W, y: 0.29 * H }, { x: 1.08 * W, y: 0.16 * H }],
+        [{ x: -0.05 * W, y: 0.24 * H }, { x: 0.20 * W, y: 0.08 * H }, { x: 0.55 * W, y: 0.19 * H }, { x: 1.10 * W, y: 0.10 * H }],
+        [{ x: -0.09 * W, y: 0.43 * H }, { x: 0.18 * W, y: 0.30 * H }, { x: 0.52 * W, y: 0.38 * H }, { x: 1.07 * W, y: 0.25 * H }],
+        [{ x: -0.06 * W, y: 0.18 * H }, { x: 0.23 * W, y: 0.04 * H }, { x: 0.61 * W, y: 0.14 * H }, { x: 1.09 * W, y: 0.06 * H }],
+        [{ x: -0.08 * W, y: 0.30 * H }, { x: 0.14 * W, y: 0.20 * H }, { x: 0.48 * W, y: 0.27 * H }, { x: 1.08 * W, y: 0.19 * H }]
+      ];
+      return paths[index];
+    }
+
+    _drawBirds(timeSec) {
+      if (timeSec < 4.42) return;
+      const ctx = this.ctx;
+      const birds = [
+        { start: 4.45, duration: 2.72, size: 15, phase: 0.1, alpha: 0.88 },
+        { start: 4.58, duration: 2.75, size: 12, phase: 1.3, alpha: 0.78 },
+        { start: 4.72, duration: 2.55, size: 10, phase: 2.4, alpha: 0.72 },
+        { start: 4.88, duration: 2.55, size: 9, phase: 0.8, alpha: 0.62 },
+        { start: 5.02, duration: 2.45, size: 8, phase: 2.0, alpha: 0.58 }
+      ];
+      birds.forEach((b, i) => {
+        const p = this._birdPath(i);
+        const u = clamp((timeSec - b.start) / b.duration);
+        if (u <= 0 || u >= 1) return;
+        const pos = cubicPoint(...p, u);
+        const tangent = cubicTangent(...p, u);
+        const heading = Math.atan2(tangent.y, tangent.x);
+        const flap = Math.sin((timeSec - b.start) * (Math.PI * 2 / 0.82) + b.phase);
+        const wingLift = 0.48 + 0.38 * flap;
+        const fade = smoothstep(0, 0.08, u) * (1 - smoothstep(0.88, 1, u));
+        const size = b.size * Math.max(0.75, this.width / 1200);
+
+        ctx.save();
+        ctx.translate(pos.x, pos.y);
+        ctx.rotate(heading);
+        ctx.scale(size / 14, size / 14);
+        ctx.globalAlpha = b.alpha * fade;
+        ctx.fillStyle = '#292C27';
+        ctx.strokeStyle = '#292C27';
+        ctx.lineJoin = 'round';
+
+        // Far wing: smaller and slightly lighter, mirrored across the body axis.
+        ctx.save();
+        ctx.globalAlpha *= 0.58;
+        ctx.scale(1, -1);
+        this._drawWing(ctx, wingLift, 0.82);
+        ctx.restore();
+
+        // Near wing: a curved tapered silhouette, pivoting at the shoulder.
+        this._drawWing(ctx, wingLift, 1.0);
+
+        // Compact body, head and pointed beak; silhouette remains readable at small size.
+        ctx.beginPath();
+        ctx.moveTo(-8.0, 0.5);
+        ctx.quadraticCurveTo(-2.5, -2.0, 3.5, -0.2);
+        ctx.quadraticCurveTo(5.0, 0.1, 7.3, -1.0);
+        ctx.lineTo(10.0, -0.25);
+        ctx.lineTo(7.1, 0.65);
+        ctx.quadraticCurveTo(1.0, 2.1, -5.8, 1.3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.ellipse(5.4, -1.1, 1.45, 1.35, 0, 0, Math.PI * 2);
+        ctx.fill();
+        // Tail feathers.
+        ctx.beginPath();
+        ctx.moveTo(-6.0, 0.4);
+        ctx.lineTo(-10.2, -2.0);
+        ctx.lineTo(-8.4, 0.8);
+        ctx.lineTo(-10.0, 2.0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      });
+    }
+
+    _drawWing(ctx, lift, factor) {
+      ctx.save();
+      // Rotate around the shoulder joint as well as changing wing curvature.
+      ctx.rotate(-0.16 - lift * 0.65);
+      ctx.scale(1, factor * (0.78 + 0.22 * lift));
+      ctx.beginPath();
+      ctx.moveTo(-1.1, -0.2);
+      ctx.bezierCurveTo(-2.6, -3.4 * lift, -7.5, -8.2 * lift, -11.8, -9.4 * lift);
+      ctx.bezierCurveTo(-10.4, -5.4 * lift, -8.0, -2.2 * lift, -5.0, -0.6);
+      ctx.bezierCurveTo(-3.4, 0.0, -2.0, 0.25, -1.1, -0.2);
+      ctx.closePath();
+      ctx.fill();
+      // Two small feather notches make the wing less like a flat triangle.
+      ctx.globalAlpha *= 0.72;
+      ctx.lineWidth = 0.5;
+      ctx.beginPath();
+      ctx.moveTo(-5.5, -0.8);
+      ctx.quadraticCurveTo(-8.3, -3.1 * lift, -9.6, -5.4 * lift);
+      ctx.moveTo(-4.0, -0.6);
+      ctx.quadraticCurveTo(-6.3, -2.7 * lift, -7.0, -4.6 * lift);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  global.InkWashTransition = InkWashTransition;
+})(window);

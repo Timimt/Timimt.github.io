@@ -1,5 +1,10 @@
+<canvas
+  class="ink-wash-transition-canvas"
+  data-ink-canvas
+  aria-hidden="true"
+></canvas>
+
 <div class="ink-ambient" data-ink-ambient aria-hidden="true">
-  <canvas data-ink-ambient-canvas></canvas>
   <div class="ink-cursor-wash" data-ink-cursor></div>
   <div class="ink-site-seal" aria-hidden="true"><span>宇</span><span>奕</span></div>
 </div>
@@ -11,11 +16,11 @@
   aria-busy="false"
   hidden
 >
-  <canvas class="ink-transition-canvas" data-ink-canvas aria-hidden="true"></canvas>
   <div class="ink-transition-status" aria-live="polite">
-    <span class="ink-transition-status-mark">墨</span>
+    <span class="ink-transition-status-mark" aria-hidden="true">墨</span>
     <span data-ink-status>墨落，山水生。</span>
   </div>
 </div>
 
+<script is:inline src="/scripts/ink_transition.js" defer></script>
 <script is:inline src="/scripts/ink-theme.js" defer></script>
