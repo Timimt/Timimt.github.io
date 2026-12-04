@@ -1,13 +1,16 @@
 (() => {
   const root = document.documentElement;
-  const toggle = document.querySelector("[data-theme-toggle]");
+  const inkToggle = document.querySelector("[data-ink-toggle]");
+  const inkToggleLabel = document.querySelector("[data-ink-toggle-label]");
+  const themeToggle = document.querySelector("[data-theme-toggle]");
   const canvas = document.querySelector("[data-ink-canvas]");
   const overlay = document.querySelector("[data-ink-overlay]");
   const status = document.querySelector("[data-ink-status]");
   const cursor = document.querySelector("[data-ink-cursor]");
 
   if (
-    !(toggle instanceof HTMLButtonElement) ||
+    !(inkToggle instanceof HTMLButtonElement) ||
+    !(themeToggle instanceof HTMLButtonElement) ||
     !(canvas instanceof HTMLCanvasElement) ||
     !(overlay instanceof HTMLElement) ||
     !(status instanceof HTMLElement)
@@ -27,18 +30,26 @@
 
   function syncControls() {
     const isInk = root.dataset.visualTheme === "ink";
-    toggle.dataset.mode = isInk ? "ink" : "paper";
-    toggle.setAttribute("aria-pressed", String(isInk));
-    toggle.setAttribute(
+    inkToggle.setAttribute("aria-pressed", String(isInk));
+    inkToggle.setAttribute(
       "aria-label",
-      isInk ? "返回米色主題" : "切換為水墨主題",
+      isInk ? "返回原主題" : "切換為水墨主題",
     );
-    toggle.title = isInk ? "返回米色主題" : "切換為水墨主題";
+    inkToggle.title = isInk ? "返回原主題" : "切換為水墨主題";
+    if (inkToggleLabel) {
+      inkToggleLabel.textContent = isInk ? "返回原境" : "水墨入畫";
+    }
+    themeToggle.setAttribute(
+      "aria-label",
+      root.dataset.theme === "dark" ? "切換為淺色主題" : "切換為深色主題",
+    );
+    themeToggle.dataset.mode = root.dataset.theme === "dark" ? "dark" : "light";
   }
 
   function setBusy(busy) {
     state.busy = busy;
-    toggle.disabled = busy;
+    inkToggle.disabled = busy;
+    themeToggle.disabled = busy;
     overlay.setAttribute("aria-busy", String(busy));
   }
 
@@ -51,11 +62,9 @@
   }
 
   function commitInkTheme() {
-    root.dataset.theme = "ink";
     root.dataset.visualTheme = "ink";
     try {
       localStorage.setItem(VISUAL_STORAGE_KEY, "ink");
-      localStorage.setItem(THEME_STORAGE_KEY, "ink");
     } catch {
       // The theme remains usable when browser storage is unavailable.
     }
@@ -63,11 +72,9 @@
   }
 
   function commitPaperTheme() {
-    root.dataset.theme = "light";
     root.dataset.visualTheme = "paper";
     try {
       localStorage.setItem(VISUAL_STORAGE_KEY, "paper");
-      localStorage.setItem(THEME_STORAGE_KEY, "light");
     } catch {
       // The theme remains usable when browser storage is unavailable.
     }
@@ -123,9 +130,21 @@
     commitPaperTheme();
   }
 
-  toggle.addEventListener("click", () => {
+  inkToggle.addEventListener("click", () => {
     if (root.dataset.visualTheme === "ink") returnToPaperTheme();
     else enterInkTheme();
+  });
+
+  themeToggle.addEventListener("click", () => {
+    if (state.busy) return;
+    const nextTheme = root.dataset.theme === "dark" ? "light" : "dark";
+    root.dataset.theme = nextTheme;
+    try {
+      localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
+    } catch {
+      // The dark/light switch remains usable without browser storage.
+    }
+    syncControls();
   });
 
   window.addEventListener(

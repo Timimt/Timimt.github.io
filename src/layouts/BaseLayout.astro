@@ -1,6 +1,7 @@
 ---
 import { site } from "../data/site";
 import ThemeToggle from "../components/ThemeToggle.astro";
+import InkThemeToggle from "../components/InkThemeToggle.astro";
 import InkTransition from "../components/InkTransition.astro";
 import "../styles/global.css";
 import "../styles/ink-theme.css";
@@ -25,7 +26,7 @@ const navItems = [
 ---
 
 <!doctype html>
-<html lang="zh-Hant" data-theme="light" data-visual-theme="paper">
+<html lang="zh-Hant" data-visual-theme="paper">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -48,9 +49,13 @@ const navItems = [
     <script is:inline>
       (() => {
         try {
+          const savedTheme = localStorage.getItem("timimt-theme");
+          const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
           const visualTheme = localStorage.getItem("timimt-visual-theme");
           const isInk = visualTheme === "ink";
-          document.documentElement.dataset.theme = isInk ? "ink" : "light";
+          document.documentElement.dataset.theme = savedTheme === "light" || savedTheme === "dark"
+            ? savedTheme
+            : prefersDark ? "dark" : "light";
           document.documentElement.dataset.visualTheme = isInk ? "ink" : "paper";
         } catch {
           document.documentElement.dataset.theme = "light";
@@ -76,6 +81,7 @@ const navItems = [
           ))}
         </nav>
         <div class="header-actions">
+          <InkThemeToggle />
           <ThemeToggle />
           <details class="mobile-menu">
             <summary class="icon-button" aria-label="開啟選單">
