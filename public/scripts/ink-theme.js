@@ -4,6 +4,7 @@
   const inkToggleLabel = document.querySelector("[data-ink-toggle-label]");
   const themeToggle = document.querySelector("[data-theme-toggle]");
   const canvas = document.querySelector("[data-ink-canvas]");
+  const transitionPaper = document.querySelector("[data-ink-paper]");
   const overlay = document.querySelector("[data-ink-overlay]");
   const status = document.querySelector("[data-ink-status]");
   const cursor = document.querySelector("[data-ink-cursor]");
@@ -12,6 +13,7 @@
     !(inkToggle instanceof HTMLButtonElement) ||
     !(themeToggle instanceof HTMLButtonElement) ||
     !(canvas instanceof HTMLCanvasElement) ||
+    !(transitionPaper instanceof HTMLElement) ||
     !(overlay instanceof HTMLElement) ||
     !(status instanceof HTMLElement)
   ) {
@@ -58,6 +60,7 @@
     overlay.hidden = true;
     overlay.setAttribute("aria-hidden", "true");
     document.body.classList.remove("ink-transition-lock");
+    transitionPaper.hidden = true;
     setBusy(false);
   }
 
@@ -110,6 +113,7 @@
     if (!state.ink) return;
 
     setBusy(true);
+    transitionPaper.hidden = false;
     overlay.hidden = false;
     overlay.setAttribute("aria-hidden", "false");
     overlay.classList.remove("is-finishing");

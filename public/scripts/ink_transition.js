@@ -619,6 +619,14 @@
       ctx.quadraticCurveTo(last[0] * w, last[1] * h, last[0] * w, baseline * h);
       ctx.closePath();
 
+      // A diffused under-wash breaks up the vector edge before the crisp ridge.
+      ctx.save();
+      ctx.filter = `blur(${Math.max(3, Math.min(14, w * 0.007))}px)`;
+      ctx.globalAlpha = alpha * 0.3;
+      ctx.fillStyle = palette.top;
+      ctx.fill();
+      ctx.restore();
+
       const peakY = Math.min(...points.map(point => point[1])) * h;
       const fill = ctx.createLinearGradient(0, peakY, 0, baseline * h);
       fill.addColorStop(0, palette.top);
@@ -925,7 +933,7 @@
     }
 
     _drawBirds(timeSec) {
-      if (timeSec < 4.42) return;
+      if (timeSec < 3.85) return;
       const ctx = this.ctx;
       const birds = [
         { start: 3.9, duration: 4.35, size: 28, phase: 0.1, alpha: 0.94 },
@@ -957,29 +965,51 @@
         ctx.strokeStyle = '#292C27';
         ctx.lineJoin = 'round';
 
-        // Far wing: smaller and slightly lighter, mirrored across the body axis.
-        ctx.save();
-        ctx.globalAlpha *= 0.58;
-        ctx.scale(1, -1);
-        this._drawWing(ctx, wingLift, 0.82);
-        ctx.restore();
+        const wingSpread = 7.5 + wingLift * 6.5;
 
-        // Near wing: a curved tapered silhouette, pivoting at the shoulder.
-        this._drawWing(ctx, wingLift, 1.0);
-
-        // Compact body, head and pointed beak; the wings carry the silhouette.
+        // A calligraphic V silhouette reads as a distant bird at small sizes.
+        ctx.globalAlpha *= 0.62;
         ctx.beginPath();
-        ctx.moveTo(-5.2, 0.6);
-        ctx.quadraticCurveTo(-2.2, -1.4, 2.8, -0.2);
-        ctx.quadraticCurveTo(4.6, 0.05, 6.6, -0.9);
-        ctx.lineTo(8.4, -0.25);
-        ctx.lineTo(6.4, 0.55);
-        ctx.quadraticCurveTo(1.0, 1.65, -4.1, 1.1);
+        ctx.moveTo(2.4, 0.2);
+        ctx.bezierCurveTo(
+          -2.2, -1.2,
+          -8.2, -wingSpread * 0.55,
+          -14.5, -wingSpread
+        );
+        ctx.bezierCurveTo(
+          -10.4, -wingSpread * 0.42,
+          -5.1, -0.4,
+          2.4, 0.2
+        );
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(2.2, 0.8);
+        ctx.bezierCurveTo(
+          -2.8, 1.9,
+          -8.8, 4.4 + wingSpread * 0.25,
+          -14.8, 5.1 + wingSpread * 0.48
+        );
+        ctx.bezierCurveTo(
+          -9.7, 4.1 + wingSpread * 0.18,
+          -4.3, 1.7,
+          2.2, 0.8
+        );
+        ctx.fill();
+
+        // Tiny body and long trailing feet keep the silhouette bird-like.
+        ctx.beginPath();
+        ctx.moveTo(-4.2, 0.3);
+        ctx.quadraticCurveTo(0.5, -1.2, 5.8, 0);
+        ctx.quadraticCurveTo(2.2, 1.5, -4.2, 0.3);
         ctx.closePath();
         ctx.fill();
         ctx.beginPath();
-        ctx.ellipse(4.5, -0.85, 1.2, 1.1, 0, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.moveTo(-4.2, 0.7);
+        ctx.quadraticCurveTo(-8.8, 2.1, -12.3, 4.7);
+        ctx.moveTo(-4.1, 1.1);
+        ctx.quadraticCurveTo(-8.3, 3.2, -11.6, 6.1);
+        ctx.stroke();
         ctx.restore();
       });
     }
