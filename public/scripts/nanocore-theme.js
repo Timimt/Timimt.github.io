@@ -7,6 +7,7 @@
   const videoLayer = document.querySelector("[data-nanocore-video]");
   const enterVideo = document.querySelector("[data-nanocore-enter]");
   const exitVideo = document.querySelector("[data-nanocore-exit]");
+  const replayToggle = document.querySelector("[data-nanocore-replay]");
 
   if (!(toggle instanceof HTMLButtonElement)) return;
 
@@ -60,6 +61,10 @@
     }
     if (themeToggle instanceof HTMLButtonElement) {
       themeToggle.disabled = state.phase === "entering" || state.phase === "exiting";
+    }
+    if (replayToggle instanceof HTMLButtonElement) {
+      replayToggle.hidden =
+        !displayed || state.phase !== "active" || videoMode !== null;
     }
     toggle.setAttribute("aria-busy", String(busy));
   }
@@ -255,6 +260,13 @@
   }
   attachVideo(enterVideo, "enter");
   attachVideo(exitVideo, "exit");
+
+  if (replayToggle instanceof HTMLButtonElement) {
+    replayToggle.addEventListener("click", () => {
+      if (state.phase !== "active" || videoMode) return;
+      beginVideoTransition("enter");
+    });
+  }
 
   toggle.addEventListener("click", () => {
     if (videoMode) {
