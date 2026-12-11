@@ -177,6 +177,28 @@
     state.pointerFrame = 0;
   });
 
+  window.InkThemeController = {
+    deactivate() {
+      state.ink?.reset();
+      finishTransitionUi();
+    },
+    activateFinal() {
+      if (!state.ink) state.ink = createTransition();
+      if (!state.ink) return;
+      root.dataset.visualTheme = "ink";
+      try {
+        localStorage.setItem(VISUAL_STORAGE_KEY, "ink");
+      } catch {
+        // Theme can still be shown when storage is unavailable.
+      }
+      canvas.style.display = "block";
+      canvas.style.zIndex = "0";
+      canvas.style.opacity = INK_BACKGROUND_OPACITY;
+      state.ink.showFinal();
+      syncControls();
+    },
+  };
+
   state.ink = createTransition();
   if (root.dataset.visualTheme === "ink" && state.ink) {
     canvas.style.zIndex = "0";

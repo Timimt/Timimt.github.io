@@ -2,9 +2,12 @@
 import { site } from "../data/site";
 import ThemeToggle from "../components/ThemeToggle.astro";
 import InkThemeToggle from "../components/InkThemeToggle.astro";
+import NanocoreThemeToggle from "../components/NanocoreThemeToggle.astro";
 import InkTransition from "../components/InkTransition.astro";
+import NanocoreAmbient from "../components/NanocoreAmbient.astro";
 import "../styles/global.css";
 import "../styles/ink-theme.css";
+import "../styles/nanocore-theme.css";
 
 interface Props {
   title: string;
@@ -53,10 +56,17 @@ const navItems = [
           const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
           const visualTheme = localStorage.getItem("timimt-visual-theme");
           const isInk = visualTheme === "ink";
+          const isNanocore = visualTheme === "nanocore";
           document.documentElement.dataset.theme = savedTheme === "light" || savedTheme === "dark"
             ? savedTheme
             : prefersDark ? "dark" : "light";
-          document.documentElement.dataset.visualTheme = isInk ? "ink" : "paper";
+          document.documentElement.dataset.visualTheme = isNanocore
+            ? "nanocore"
+            : isInk ? "ink" : "paper";
+          if (isNanocore) {
+            document.documentElement.dataset.nanocorePhase = "active";
+            document.documentElement.style.setProperty("--nc-p", "1");
+          }
         } catch {
           document.documentElement.dataset.theme = "light";
           document.documentElement.dataset.visualTheme = "paper";
@@ -82,6 +92,7 @@ const navItems = [
         </nav>
         <div class="header-actions">
           <InkThemeToggle />
+          <NanocoreThemeToggle />
           <ThemeToggle />
           <details class="mobile-menu">
             <summary class="icon-button" aria-label="開啟選單">
@@ -118,5 +129,6 @@ const navItems = [
     </footer>
 
     <InkTransition />
+    <NanocoreAmbient />
   </body>
 </html>
