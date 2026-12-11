@@ -738,6 +738,30 @@
   opacity: calc(var(--nc-p) * 0.7);
 }
 
+.nanocore-video-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 9997;
+  overflow: hidden;
+  background: #05080d;
+  pointer-events: auto;
+}
+
+.nanocore-video-layer[hidden] {
+  display: none !important;
+}
+
+.nanocore-video-layer video {
+  display: none;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.nanocore-video-layer video.is-active {
+  display: block;
+}
+
 /* Cinematic UI crossfade */
 
 :root[data-visual-theme="nanocore"] body,

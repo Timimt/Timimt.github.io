@@ -4,6 +4,9 @@
   const toggleLabel = document.querySelector("[data-nanocore-toggle-label]");
   const inkToggle = document.querySelector("[data-ink-toggle]");
   const themeToggle = document.querySelector("[data-theme-toggle]");
+  const videoLayer = document.querySelector("[data-nanocore-video]");
+  const enterVideo = document.querySelector("[data-nanocore-enter]");
+  const exitVideo = document.querySelector("[data-nanocore-exit]");
 
   if (!(toggle instanceof HTMLButtonElement)) return;
 
@@ -21,6 +24,7 @@
     returnVisual: "paper",
     returnTheme: "light",
   };
+  let videoMode = null;
 
   function readStorage(key, fallback) {
     try {
@@ -106,6 +110,53 @@
     state.raf = requestAnimationFrame(frame);
   }
 
+  function activeVideo() {
+    if (videoMode === "enter") return enterVideo;
+    if (videoMode === "exit") return exitVideo;
+    return null;
+  }
+
+  function hideVideoLayer() {
+    const video = activeVideo();
+    video?.pause();
+    video?.classList.remove("is-active");
+    videoMode = null;
+    if (videoLayer instanceof HTMLElement) {
+      videoLayer.hidden = true;
+      videoLayer.setAttribute("aria-hidden", "true");
+    }
+  }
+
+  function beginVideoTransition(mode) {
+    const video = mode === "enter" ? enterVideo : exitVideo;
+    if (!(video instanceof HTMLVideoElement) || !(videoLayer instanceof HTMLElement)) {
+      return false;
+    }
+    if (mode === "enter" && state.phase === "idle") rememberReturnTheme();
+    state.phase = mode === "enter" ? "entering" : "exiting";
+    root.dataset.nanocorePhase = state.phase;
+    videoMode = mode;
+    enterVideo?.classList.remove("is-active");
+    exitVideo?.classList.remove("is-active");
+    video.classList.add("is-active");
+    videoLayer.hidden = false;
+    videoLayer.setAttribute("aria-hidden", "false");
+    video.currentTime = 0;
+    syncControls();
+
+    const play = video.play();
+    if (play && typeof play.catch === "function") {
+      play.catch(() => {
+        hideVideoLayer();
+        state.phase = "idle";
+        root.removeAttribute("data-nanocore-phase");
+        if (mode === "enter") enterNanocore();
+        else exitNanocore();
+      });
+    }
+    return true;
+  }
+
   function frame(now) {
     const delta = Math.min(64, now - state.lastTime);
     state.lastTime = now;
@@ -168,15 +219,68 @@
     scheduleFrame();
   }
 
+  function attachVideo(video, mode) {
+    if (!(video instanceof HTMLVideoElement)) return;
+    video.addEventListener("timeupdate", () => {
+      if (videoMode !== mode) return;
+      const progress = video.duration ? video.currentTime / video.duration : 0;
+      setProgress(progress);
+      if (mode === "enter" && progress >= 0.84) commitNanocore();
+      if (mode === "exit" && progress >= 0.857) restoreOriginalTheme();
+    });
+    video.addEventListener("ended", () => {
+      if (videoMode !== mode) return;
+      if (mode === "enter") {
+        setProgress(1);
+        state.phase = "active";
+        root.dataset.nanocorePhase = "active";
+        window.InkThemeController?.deactivate();
+      } else {
+        setProgress(0);
+        state.phase = "idle";
+        state.committed = false;
+        root.removeAttribute("data-nanocore-phase");
+      }
+      hideVideoLayer();
+      syncControls();
+    });
+    video.addEventListener("error", () => {
+      if (videoMode !== mode) return;
+      hideVideoLayer();
+      state.phase = "idle";
+      root.removeAttribute("data-nanocore-phase");
+      if (mode === "enter") enterNanocore();
+      else exitNanocore();
+    });
+  }
+  attachVideo(enterVideo, "enter");
+  attachVideo(exitVideo, "exit");
+
   toggle.addEventListener("click", () => {
-    if (state.phase === "entering" || state.phase === "active") {
+    if (videoMode) {
+      const wasEntering = videoMode === "enter";
+      const video = activeVideo();
+      if (video instanceof HTMLVideoElement && video.duration) {
+        setProgress(video.currentTime / video.duration);
+      }
+      hideVideoLayer();
+      if (wasEntering) exitNanocore();
+      else enterNanocore();
+      return;
+    }
+    if (state.phase === "active") {
+      if (!beginVideoTransition("exit")) exitNanocore();
+      return;
+    }
+    if (state.phase === "entering") {
       exitNanocore();
+      return;
     } else if (state.phase === "exiting") {
       enterNanocore();
     } else if (root.dataset.visualTheme === "nanocore") {
       exitNanocore();
     } else {
-      enterNanocore();
+      if (!beginVideoTransition("enter")) enterNanocore();
     }
   });
 
