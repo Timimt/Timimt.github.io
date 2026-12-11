@@ -432,6 +432,13 @@
   border-radius: 3px;
 }
 
+:root[data-visual-theme="ink"] .prose pre code {
+  padding: 0;
+  border: 0;
+  color: var(--code-text);
+  background: transparent;
+}
+
 :root[data-visual-theme="ink"] .prose img {
   border-color: var(--ink-border);
   border-radius: 2px;
