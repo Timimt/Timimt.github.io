@@ -139,7 +139,6 @@
   background-image:
     radial-gradient(circle at 16% 10%, rgba(255, 255, 255, 0.56), transparent 30%),
     radial-gradient(circle at 84% 24%, rgba(142, 140, 130, 0.09), transparent 34%),
-    linear-gradient(94deg, transparent 0 49.7%, rgba(78, 77, 70, 0.026) 49.8% 50.2%, transparent 50.3%),
     linear-gradient(4deg, rgba(117, 111, 98, 0.055), transparent 28%);
   transition:
     color 700ms ease,
@@ -497,9 +496,9 @@
   display: none;
   width: 100vw;
   height: 100vh;
+  opacity: 1;
   pointer-events: none !important;
-  mix-blend-mode: multiply;
-  filter: saturate(0.82) contrast(1.03);
+  filter: saturate(0.92) contrast(1.03) blur(0.6px);
 }
 
 .ink-transition-paper {
@@ -666,10 +665,6 @@ body.ink-transition-lock {
 }
 
 @media (max-width: 719px) {
-  body:not(.ink-transition-lock) .ink-wash-transition-canvas {
-    opacity: 0.56 !important;
-  }
-
   .ink-theme-toggle {
     min-height: 36px;
     padding-inline: 0.58rem;

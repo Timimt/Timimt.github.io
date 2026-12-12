@@ -22,7 +22,6 @@
 
   const VISUAL_STORAGE_KEY = "timimt-visual-theme";
   const THEME_STORAGE_KEY = "timimt-theme";
-  const INK_BACKGROUND_OPACITY = "0.72";
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const state = {
     busy: false,
@@ -55,6 +54,18 @@
     overlay.setAttribute("aria-busy", String(busy));
   }
 
+  function startOverlay(message) {
+    transitionPaper.hidden = true;
+    overlay.hidden = false;
+    overlay.setAttribute("aria-hidden", "false");
+    overlay.classList.remove("is-finishing");
+    void overlay.offsetWidth;
+    overlay.classList.add("is-running");
+    document.body.classList.add("ink-transition-lock");
+    status.textContent = message;
+    setBusy(true);
+  }
+
   function finishTransitionUi() {
     overlay.classList.remove("is-running", "is-finishing");
     overlay.hidden = true;
@@ -64,33 +75,31 @@
     setBusy(false);
   }
 
-  function commitInkTheme() {
-    root.dataset.visualTheme = "ink";
+  function storeVisualTheme(value) {
     try {
-      localStorage.setItem(VISUAL_STORAGE_KEY, "ink");
+      localStorage.setItem(VISUAL_STORAGE_KEY, value);
     } catch {
       // The theme remains usable when browser storage is unavailable.
     }
+  }
+
+  function commitInkTheme() {
+    root.dataset.visualTheme = "ink";
+    storeVisualTheme("ink");
     syncControls();
   }
 
   function commitPaperTheme() {
     root.dataset.visualTheme = "paper";
-    try {
-      localStorage.setItem(VISUAL_STORAGE_KEY, "paper");
-    } catch {
-      // The theme remains usable when browser storage is unavailable.
-    }
+    storeVisualTheme("paper");
     syncControls();
   }
 
-  function finishInkTransition() {
-    // Keep the completed ink landscape as the fixed background beneath content.
+  function settleAsAmbient() {
+    // The completed landscape stays behind the page as a fixed wash.
     canvas.style.zIndex = "0";
     canvas.style.pointerEvents = "none";
-    canvas.style.opacity = INK_BACKGROUND_OPACITY;
-    commitInkTheme();
-    finishTransitionUi();
+    canvas.style.opacity = "1";
   }
 
   function createTransition() {
@@ -101,10 +110,19 @@
 
     return new window.InkWashTransition({
       canvas,
-      zIndex: 9999,
-      duration: 7600,
-      onComplete: finishInkTransition,
+      zIndex: 4000,
+      onComplete: commitInkTheme,
+      onSettled: () => {
+        settleAsAmbient();
+        finishTransitionUi();
+      },
+      onExit: commitPaperTheme,
     });
+  }
+
+  function originFrom(element) {
+    const rect = element.getBoundingClientRect();
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
   }
 
   function enterInkTheme() {
@@ -112,26 +130,37 @@
     if (!state.ink) state.ink = createTransition();
     if (!state.ink) return;
 
-    setBusy(true);
-    transitionPaper.hidden = false;
-    overlay.hidden = false;
-    overlay.setAttribute("aria-hidden", "false");
-    overlay.classList.remove("is-finishing");
-    void overlay.offsetWidth;
-    overlay.classList.add("is-running");
-    document.body.classList.add("ink-transition-lock");
-    status.textContent = reducedMotion.matches
-      ? "正在套用水墨主題。"
-      : "墨落，山水生。";
-    canvas.style.zIndex = "9999";
-    state.ink.start();
+    const origin = originFrom(inkToggle);
+    startOverlay(reducedMotion.matches ? "正在套用水墨主題。" : "一硯之地，墨自筆尖生。");
+    canvas.style.zIndex = "4000";
+    canvas.style.pointerEvents = "none";
+    canvas.style.opacity = "1";
+    state.ink.start(origin);
+    if (reducedMotion.matches) {
+      settleAsAmbient();
+      finishTransitionUi();
+    }
   }
 
   function returnToPaperTheme() {
     if (state.busy) return;
-    state.ink?.reset();
-    finishTransitionUi();
-    commitPaperTheme();
+    if (!state.ink) {
+      commitPaperTheme();
+      return;
+    }
+    const origin = originFrom(inkToggle);
+    startOverlay(reducedMotion.matches ? "正在還原主題。" : "墨乾，紙還。");
+    canvas.style.zIndex = "4000";
+    canvas.style.opacity = "1";
+    state.ink.fade(origin);
+    // The exit fade is short; onExit swaps the palette and this timer clears
+    // the overlay even if the canvas rAF is throttled in a background tab.
+    window.setTimeout(() => {
+      if (root.dataset.visualTheme === "paper") {
+        state.ink.reset();
+        finishTransitionUi();
+      }
+    }, 760);
   }
 
   inkToggle.addEventListener("click", () => {
@@ -186,14 +215,9 @@
       if (!state.ink) state.ink = createTransition();
       if (!state.ink) return;
       root.dataset.visualTheme = "ink";
-      try {
-        localStorage.setItem(VISUAL_STORAGE_KEY, "ink");
-      } catch {
-        // Theme can still be shown when storage is unavailable.
-      }
+      storeVisualTheme("ink");
       canvas.style.display = "block";
-      canvas.style.zIndex = "0";
-      canvas.style.opacity = INK_BACKGROUND_OPACITY;
+      settleAsAmbient();
       state.ink.showFinal();
       syncControls();
     },
@@ -201,9 +225,9 @@
 
   state.ink = createTransition();
   if (root.dataset.visualTheme === "ink" && state.ink) {
-    canvas.style.zIndex = "0";
+    canvas.style.display = "block";
+    settleAsAmbient();
     state.ink.showFinal();
-    canvas.style.opacity = INK_BACKGROUND_OPACITY;
   } else {
     state.ink?.reset();
   }
