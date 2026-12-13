@@ -20,6 +20,19 @@
   background: var(--surface-soft);
 }
 
+.nanocore-folder-launcher-icon {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  line-height: 0;
+}
+
+.nanocore-folder-launcher-icon svg {
+  display: block;
+  transform: translateY(1px);
+}
+
 .nanocore-toast {
   position: fixed;
   left: 50%;
