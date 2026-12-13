@@ -1,0 +1,69 @@
+.nanocore-folder-launcher {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  height: 38px;
+  padding: 0 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.nanocore-folder-launcher:hover {
+  color: var(--accent-strong);
+  border-color: var(--line-strong);
+  background: var(--surface-soft);
+}
+
+.nanocore-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 28px;
+  z-index: 240;
+  max-width: min(360px, calc(100vw - 32px));
+  padding: 10px 16px;
+  border-radius: 5px;
+  background: #111;
+  color: #f6f3ea;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+  line-height: 1.5;
+  letter-spacing: 0.02em;
+  text-align: center;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.28);
+  opacity: 0;
+  transform: translate(-50%, 8px);
+  transition: opacity 160ms ease, transform 160ms ease;
+  pointer-events: none;
+}
+
+.nanocore-toast.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.nanocore-toast[hidden] {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .nanocore-folder-launcher {
+    width: 38px;
+    padding: 0;
+  }
+
+  .nanocore-folder-launcher span:last-child {
+    display: none;
+  }
+
+  .nanocore-toast {
+    bottom: 18px;
+    font-size: 11.5px;
+  }
+}

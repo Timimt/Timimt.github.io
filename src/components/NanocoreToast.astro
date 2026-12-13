@@ -1,0 +1,30 @@
+---
+---
+
+<div class="nanocore-toast" data-nanocore-toast role="status" aria-live="polite" hidden>
+  新建文件夾ing……
+</div>
+
+<script is:inline>
+  (() => {
+    const launcher = document.querySelector("[data-folder-open]");
+    const toast = document.querySelector("[data-nanocore-toast]");
+    if (!(launcher instanceof HTMLButtonElement) || !(toast instanceof HTMLElement)) return;
+
+    let hideTimer = 0;
+    let removeTimer = 0;
+
+    launcher.addEventListener("click", () => {
+      window.clearTimeout(hideTimer);
+      window.clearTimeout(removeTimer);
+      toast.hidden = false;
+      requestAnimationFrame(() => toast.classList.add("is-visible"));
+      hideTimer = window.setTimeout(() => {
+        toast.classList.remove("is-visible");
+        removeTimer = window.setTimeout(() => {
+          toast.hidden = true;
+        }, 180);
+      }, 3000);
+    });
+  })();
+</script>
